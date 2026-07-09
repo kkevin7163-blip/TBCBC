@@ -1,0 +1,258 @@
+import React, { useState } from 'react';
+import {
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Modal,
+} from 'react-native';
+import { router, Stack } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  ArrowLeft, Shield, ChevronRight, X, UserCog, FileText, Ban, CheckCircle2,
+} from 'lucide-react-native';
+import Colors from '@/constants/colors';
+import { useAuth } from '@/contexts/AuthContext';
+import { User, UserRole } from '@/types';
+import { ROLE_LIST, ROLE_CONFIGS } from '@/config/roles';
+import { hasPermission } from '@/config/roles';
+
+export default function UserManagementScreen() {
+  const insets = useSafeAreaInsets();
+  const { user, allUsers, assignUserRole, toggleUserSuspension } = useAuth();
+  const canManage = hasPermission(user?.role, 'manage-users');
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+
+  const handleRoleChange = (userId: string, role: UserRole) => {
+    if (!editingUser) return;
+    Alert.alert(
+      'Change Role',
+      `Assign "${editingUser.name}" as ${ROLE_CONFIGS[role].label}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Assign',
+          onPress: () => {
+            assignUserRole(userId, role);
+            setEditingUser(null);
+            Alert.alert('Role Updated', `${editingUser.name} is now ${ROLE_CONFIGS[role].label}`);
+          },
+        },
+      ]
+    );
+  };
+
+  const handleToggleSuspension = (u: User) => {
+    const action = u.isSuspended ? 'unsuspend' : 'suspend';
+    Alert.alert(
+      u.isSuspended ? 'Unsuspend User' : 'Suspend User',
+      `Are you sure you want to ${action} "${u.name}"?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: u.isSuspended ? 'Unsuspend' : 'Suspend',
+          style: u.isSuspended ? 'default' : 'destructive',
+          onPress: () => {
+            toggleUserSuspension(u.id);
+            setEditingUser(null);
+            Alert.alert(
+              'Done',
+              u.isSuspended
+                ? `${u.name}'s account has been reinstated.`
+                : `${u.name}'s account has been suspended.`
+            );
+          },
+        },
+      ]
+    );
+  };
+
+  const handlePrint = () => {
+    const roleCounts = allUsers.reduce((acc, u) => {
+      acc[u.role] = (acc[u.role] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    Alert.alert(
+      'User Report',
+      `Total Users: ${allUsers.length}\n\n${Object.entries(roleCounts).map(([r, c]) => `${ROLE_CONFIGS[r as UserRole]?.label ?? r}: ${c}`).join('\n')}`,
+      [{ text: 'Print', onPress: () => Alert.alert('Report Sent', 'Report sent to connected printer') }, { text: 'Close' }]
+    );
+  };
+
+  return (
+    <View style={styles.container}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <ArrowLeft size={22} color={Colors.text} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>User Management</Text>
+        <TouchableOpacity onPress={handlePrint} style={styles.printBtn}>
+          <FileText size={18} color={Colors.primary} />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.summaryBar}>
+        <Text style={styles.summaryText}>{allUsers.length} total users</Text>
+        <Text style={styles.summarySub}>
+          {allUsers.filter(u => u.role === 'customer').length} members ·{' '}
+          {allUsers.filter(u => u.role !== 'customer').length} staff
+        </Text>
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        {allUsers.map(u => {
+          const roleCfg = ROLE_CONFIGS[u.role];
+          return (
+            <TouchableOpacity
+              key={u.id}
+              style={[styles.userCard, u.isSuspended && styles.userCardSuspended]}
+              onPress={() => canManage ? setEditingUser(u) : undefined}
+              activeOpacity={canManage ? 0.7 : 1}
+            >
+              <View style={[styles.userAvatar, { backgroundColor: u.isSuspended ? '#9E9E9E' : roleCfg.color }]}>
+                <Text style={styles.userAvatarText}>{u.name.charAt(0).toUpperCase()}</Text>
+              </View>
+              <View style={styles.userInfo}>
+                <Text style={styles.userName}>{u.name}</Text>
+                <Text style={styles.userEmail}>{u.email}</Text>
+                {u.department && <Text style={styles.userDept}>{u.department}</Text>}
+                {u.isSuspended && (
+                  <Text style={styles.suspendedLabel}>⛔ Account Suspended</Text>
+                )}
+              </View>
+              <View style={styles.userRight}>
+                <View style={[styles.userRolePill, { backgroundColor: (u.isSuspended ? '#9E9E9E' : roleCfg.color) + '18' }]}>
+                  <Text style={[styles.userRoleText, { color: u.isSuspended ? '#9E9E9E' : roleCfg.color }]}>
+                    {roleCfg.label.split(' ')[0]}
+                  </Text>
+                </View>
+                {canManage && <ChevronRight size={16} color={Colors.textMuted} />}
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      <Modal visible={!!editingUser} transparent animationType="fade" onRequestClose={() => setEditingUser(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Manage User</Text>
+              <TouchableOpacity onPress={() => setEditingUser(null)}>
+                <X size={22} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+            {editingUser && (
+              <>
+                <View style={styles.modalUser}>
+                  <View style={[styles.userAvatar, { backgroundColor: ROLE_CONFIGS[editingUser.role].color }]}>
+                    <Text style={styles.userAvatarText}>{editingUser.name.charAt(0).toUpperCase()}</Text>
+                  </View>
+                  <View>
+                    <Text style={styles.modalUserName}>{editingUser.name}</Text>
+                    <Text style={styles.modalUserEmail}>{editingUser.email}</Text>
+                  </View>
+                </View>
+
+                {/* Suspension toggle */}
+                <TouchableOpacity
+                  style={[styles.suspendBtn, editingUser.isSuspended && styles.unsuspendBtn]}
+                  onPress={() => handleToggleSuspension(editingUser)}
+                >
+                  {editingUser.isSuspended
+                    ? <CheckCircle2 size={16} color="#2D6A4F" />
+                    : <Ban size={16} color="#C0392B" />
+                  }
+                  <Text style={[styles.suspendBtnText, editingUser.isSuspended && styles.unsuspendBtnText]}>
+                    {editingUser.isSuspended ? 'Reinstate Account' : 'Suspend Account'}
+                  </Text>
+                </TouchableOpacity>
+
+                <Text style={styles.modalLabel}>Assign Role:</Text>
+                {ROLE_LIST.map(role => (
+                  <TouchableOpacity
+                    key={role.key}
+                    style={[
+                      styles.roleOption,
+                      editingUser.role === role.key && styles.roleOptionActive,
+                    ]}
+                    onPress={() => handleRoleChange(editingUser.id, role.key)}
+                  >
+                    <View style={[styles.roleOptionDot, { backgroundColor: role.color }]} />
+                    <View style={styles.roleOptionInfo}>
+                      <Text style={styles.roleOptionLabel}>{role.label}</Text>
+                      <Text style={styles.roleOptionDesc}>{role.description}</Text>
+                    </View>
+                    {editingUser.role === role.key && (
+                      <Shield size={18} color={role.color} />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 16, paddingBottom: 12, backgroundColor: Colors.surface,
+    borderBottomWidth: 1, borderBottomColor: Colors.cardBorder,
+  },
+  backButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 18, fontWeight: '600' as const, color: Colors.text },
+  printBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  summaryBar: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 24, paddingVertical: 12, backgroundColor: Colors.surfaceAlt,
+  },
+  summaryText: { fontSize: 15, fontWeight: '600' as const, color: Colors.text },
+  summarySub: { fontSize: 13, color: Colors.textMuted },
+  scrollContent: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 40 },
+  userCard: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.surface,
+    borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: Colors.cardBorder,
+  },
+  userCardSuspended: { opacity: 0.65, borderColor: '#E57373' },
+  userAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  userAvatarText: { fontSize: 18, fontWeight: '700' as const, color: '#FFFFFF' },
+  userInfo: { flex: 1, marginLeft: 12 },
+  userName: { fontSize: 15, fontWeight: '600' as const, color: Colors.text },
+  userEmail: { fontSize: 12, color: Colors.textMuted, marginTop: 2 },
+  userDept: { fontSize: 11, color: Colors.textMuted, marginTop: 1 },
+  suspendedLabel: { fontSize: 11, color: '#C0392B', fontWeight: '600' as const, marginTop: 2 },
+  userRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  userRolePill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+  userRoleText: { fontSize: 11, fontWeight: '600' as const },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 24 },
+  modalCard: { backgroundColor: Colors.surface, borderRadius: 20, padding: 24, maxHeight: '90%' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  modalTitle: { fontSize: 18, fontWeight: '600' as const, color: Colors.text },
+  modalUser: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16,
+    paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: Colors.divider,
+  },
+  modalUserName: { fontSize: 16, fontWeight: '600' as const, color: Colors.text },
+  modalUserEmail: { fontSize: 13, color: Colors.textMuted, marginTop: 2 },
+  suspendBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: '#FDECEA', borderRadius: 10, paddingVertical: 12, marginBottom: 16,
+    borderWidth: 1, borderColor: '#E57373',
+  },
+  unsuspendBtn: { backgroundColor: '#E8F5E9', borderColor: '#66BB6A' },
+  suspendBtnText: { fontSize: 14, fontWeight: '600' as const, color: '#C0392B' },
+  unsuspendBtnText: { color: '#2D6A4F' },
+  modalLabel: { fontSize: 14, fontWeight: '600' as const, color: Colors.textSecondary, marginBottom: 10 },
+  roleOption: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: Colors.surfaceAlt, borderRadius: 14, padding: 14,
+    marginBottom: 8, borderWidth: 2, borderColor: 'transparent',
+  },
+  roleOptionActive: { borderColor: Colors.primary },
+  roleOptionDot: { width: 12, height: 12, borderRadius: 6 },
+  roleOptionInfo: { flex: 1 },
+  roleOptionLabel: { fontSize: 14, fontWeight: '600' as const, color: Colors.text },
+  roleOptionDesc: { fontSize: 12, color: Colors.textMuted, marginTop: 2 },
+});
