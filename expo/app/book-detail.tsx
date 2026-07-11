@@ -21,17 +21,18 @@ import {
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import Colors from '@/constants/colors';
-import { getBookById } from '@/mocks/books';
 import { useAuth } from '@/contexts/AuthContext';
+import { useApp } from '@/contexts/AppContext';
 import { formatKES } from '@/utils/currency';
 
 export default function BookDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { addToCart, purchasedBookIds } = useAuth();
+  const { catalog } = useApp();
   const buttonScale = useRef(new Animated.Value(1)).current;
 
-  const book = getBookById(id ?? '');
+  const book = catalog.find(b => b.id === id);
   const isPurchased = book ? purchasedBookIds.includes(book.id) : false;
 
   if (!book) {
@@ -129,6 +130,14 @@ export default function BookDetailScreen() {
             )}
           </View>
 
+          {book.stock <= 0 && (
+            <View style={styles.stockStatusRow}>
+              <View style={[styles.stockBadge, styles.stockBadgeOut]}>
+                <Text style={styles.stockBadgeTextOut}>Out of Stock</Text>
+              </View>
+            </View>
+          )}
+
           <Text style={styles.descriptionTitle}>About this book</Text>
           <Text style={styles.description}>{book.description}</Text>
         </View>
@@ -137,15 +146,18 @@ export default function BookDetailScreen() {
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
         <Animated.View style={[styles.addToCartWrapper, { transform: [{ scale: buttonScale }] }]}>
           <TouchableOpacity
-            style={styles.addToCartButton}
+            style={[styles.addToCartButton, book.stock <= 0 && styles.addToCartDisabled]}
             onPress={handleAddToCart}
-            onPressIn={handlePressIn}
-            onPressOut={handlePressOut}
+            onPressIn={book.stock > 0 ? handlePressIn : undefined}
+            onPressOut={book.stock > 0 ? handlePressOut : undefined}
+            disabled={book.stock <= 0}
             activeOpacity={0.9}
             testID="add-to-cart"
           >
             <ShoppingCart size={20} color={Colors.textLight} />
-            <Text style={styles.addToCartText}>Add to Cart</Text>
+            <Text style={styles.addToCartText}>
+              {book.stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
+            </Text>
           </TouchableOpacity>
         </Animated.View>
       </View>
@@ -338,5 +350,44 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600' as const,
     color: Colors.textLight,
+  },
+  stockStatusRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginTop: 10,
+  },
+  stockBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  stockBadgeOut: {
+    backgroundColor: '#FDECEA',
+    borderColor: '#C0392B',
+  },
+  stockBadgeTextOut: {
+    color: '#C0392B',
+    fontSize: 12,
+    fontWeight: '700' as const,
+    textTransform: 'uppercase' as const,
+  },
+  stockBadgeLow: {
+    backgroundColor: '#FFF8E7',
+    borderColor: '#E67E22',
+  },
+  stockBadgeTextLow: {
+    color: '#E67E22',
+    fontSize: 12,
+    fontWeight: '600' as const,
+  },
+  stockBadgeIn: {
+    backgroundColor: '#E8F5E9',
+    borderColor: '#2D6A4F',
+  },
+  stockBadgeTextIn: {
+    color: '#2D6A4F',
+    fontSize: 12,
+    fontWeight: '600' as const,
   },
 });

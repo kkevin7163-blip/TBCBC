@@ -4,7 +4,8 @@ export type UserRole =
   | 'manager'
   | 'finance'
   | 'supplier'
-  | 'inventory';
+  | 'inventory'
+  | 'driver';
 
 export interface User {
   id: string;
@@ -168,6 +169,8 @@ export interface Shipment {
   deliveredDate?: string;
   destination: string;
   items: OrderItem[];
+  driverId?: string;
+  driverName?: string;
 }
 
 export type TransactionType = 'revenue' | 'expense' | 'refund' | 'supplier-payment';

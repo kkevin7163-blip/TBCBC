@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -14,9 +14,10 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Search, Star, ShoppingCart, X } from 'lucide-react-native';
 import Colors from '@/constants/colors';
-import { genres, getBooksByGenre } from '@/mocks/books';
+import { genres } from '@/mocks/books';
 import { Book } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
+import { useApp } from '@/contexts/AppContext';
 import { formatKES } from '@/utils/currency';
 
 function ShopBookCard({ book }: { book: Book }) {
@@ -32,12 +33,19 @@ function ShopBookCard({ book }: { book: Book }) {
         activeOpacity={1}
         testID={`shop-book-${book.id}`}
       >
-        <Image
-          source={{ uri: book.coverImage }}
-          style={styles.shopCover}
-          contentFit="cover"
-          transition={300}
-        />
+        <View style={styles.coverWrapper}>
+          <Image
+            source={{ uri: book.coverImage }}
+            style={styles.shopCover}
+            contentFit="cover"
+            transition={300}
+          />
+          {book.stock === 0 && (
+            <View style={styles.outOfStockBadge}>
+              <Text style={styles.outOfStockText}>Out of Stock</Text>
+            </View>
+          )}
+        </View>
         <View style={styles.shopCardInfo}>
           <Text style={styles.shopGenre}>{book.genre}</Text>
           <Text style={styles.shopTitle} numberOfLines={2}>{book.title}</Text>
@@ -58,12 +66,13 @@ function ShopBookCard({ book }: { book: Book }) {
 
 export default function ShopScreen() {
   const insets = useSafeAreaInsets();
+  const { catalog } = useApp();
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const { cartCount } = useAuth();
 
   const filteredBooks = useCallback(() => {
-    let result = getBooksByGenre(selectedGenre);
+    let result = selectedGenre === 'All' ? catalog : catalog.filter(b => b.genre === selectedGenre);
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       result = result.filter(
@@ -71,7 +80,7 @@ export default function ShopScreen() {
       );
     }
     return result;
-  }, [selectedGenre, searchQuery]);
+  }, [catalog, selectedGenre, searchQuery]);
 
   const displayBooks = filteredBooks();
 
@@ -260,9 +269,32 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
+  coverWrapper: {
+    width: 100,
+    height: 140,
+    position: 'relative',
+  },
   shopCover: {
     width: 100,
     height: 140,
+  },
+  outOfStockBadge: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  outOfStockText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700' as const,
+    textTransform: 'uppercase' as const,
+    textAlign: 'center',
+    paddingHorizontal: 4,
   },
   shopCardInfo: {
     flex: 1,

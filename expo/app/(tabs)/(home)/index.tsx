@@ -9,6 +9,7 @@ import ManagerDashboard from '@/components/dashboards/ManagerDashboard';
 import FinanceDashboard from '@/components/dashboards/FinanceDashboard';
 import SupplierDashboard from '@/components/dashboards/SupplierDashboard';
 import InventoryDashboard from '@/components/dashboards/InventoryDashboard';
+import DriverDashboard from '@/components/dashboards/DriverDashboard';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -35,6 +36,8 @@ export default function HomeScreen() {
         return <SupplierDashboard />;
       case 'inventory':
         return <InventoryDashboard />;
+      case 'driver':
+        return <DriverDashboard />;
       case 'customer':
       default:
         return <CustomerDashboard />;

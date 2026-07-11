@@ -1,11 +1,11 @@
-﻿import { Shipment } from '@/types';
+import { Shipment } from '@/types';
 
 export const initialShipments: Shipment[] = [
   {
     id: 'ship-1',
     orderId: 'order-sample-1',
     trackingNumber: 'TBC20260205001',
-    carrier: 'FedEx',
+    carrier: 'TBC Delivery',
     status: 'in-transit',
     estimatedDelivery: '2026-02-08',
     shippedDate: '2026-02-05',
@@ -24,7 +24,7 @@ export const initialShipments: Shipment[] = [
     id: 'ship-2',
     orderId: 'order-sample-2',
     trackingNumber: 'TBC20260203002',
-    carrier: 'UPS',
+    carrier: 'TBC Delivery',
     status: 'delivered',
     estimatedDelivery: '2026-02-06',
     shippedDate: '2026-02-03',
@@ -51,7 +51,7 @@ export const initialShipments: Shipment[] = [
     id: 'ship-3',
     orderId: 'order-sample-3',
     trackingNumber: 'TBC20260207003',
-    carrier: 'USPS',
+    carrier: 'TBC Delivery',
     status: 'processing',
     estimatedDelivery: '2026-02-12',
     destination: '789 Chapter St, Austin, TX',

@@ -1,4 +1,4 @@
-﻿import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -42,17 +42,19 @@ export default function ReceiptScreen() {
       const { uri } = await Print.printToFileAsync({ html });
       if (Platform.OS === 'web') {
         await Print.printAsync({ html });
+        Alert.alert('✅ Receipt Downloaded', 'Your receipt has been downloaded successfully to your device.');
       } else if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, {
           mimeType: 'application/pdf',
           dialogTitle: 'TBC Bookclub Receipt',
           UTI: 'com.adobe.pdf',
         });
+        Alert.alert('✅ Receipt Downloaded', 'Your receipt has been saved successfully to your device.');
       } else {
-        Alert.alert('Receipt saved', `Saved to: ${uri}`);
+        Alert.alert('✅ Receipt Saved', `Your receipt has been saved to: ${uri}`);
       }
     } catch (e) {
-      Alert.alert('Could not print', 'Please try again.');
+      Alert.alert('Download Failed', 'Could not download receipt. Please try again.');
     } finally {
       setIsPrinting(false);
     }

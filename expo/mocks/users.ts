@@ -22,7 +22,7 @@ export const defaultUsers: User[] = [
   },
   {
     id: 'member-2',
-    name: 'Sarah Chen',
+    name: 'Sarah Wairimu',
     email: 'sarah@tbc.com',
     role: 'customer',
     joinedDate: '2025-08-10T00:00:00.000Z',
@@ -31,7 +31,7 @@ export const defaultUsers: User[] = [
   },
   {
     id: 'member-3',
-    name: 'James Wilson',
+    name: 'James Mwangi',
     email: 'james@tbc.com',
     role: 'customer',
     joinedDate: '2025-09-20T00:00:00.000Z',
@@ -86,6 +86,26 @@ export const defaultUsers: User[] = [
     booksRead: 12,
     booksPurchased: 8,
     department: 'Inventory',
+  },
+  {
+    id: 'driver-1',
+    name: 'John Driver',
+    email: 'driver@tbc.com',
+    role: 'driver',
+    joinedDate: '2025-05-15T00:00:00.000Z',
+    booksRead: 2,
+    booksPurchased: 1,
+    department: 'Logistics',
+  },
+  {
+    id: 'driver-2',
+    name: 'Alice Wheeler',
+    email: 'alice@tbc.com',
+    role: 'driver',
+    joinedDate: '2025-05-20T00:00:00.000Z',
+    booksRead: 1,
+    booksPurchased: 0,
+    department: 'Logistics',
   },
 ];
 

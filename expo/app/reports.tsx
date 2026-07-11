@@ -1,13 +1,15 @@
 import React from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Share,
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Platform,
 } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  ArrowLeft, FileText, Printer, Users, BookOpen, DollarSign,
-  Package, Truck, Calendar, TrendingUp, TrendingDown, Download,
+  ArrowLeft, FileText, Users, BookOpen, DollarSign,
+  Package, Truck, Calendar, Download,
 } from 'lucide-react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
 import { useApp } from '@/contexts/AppContext';
@@ -85,16 +87,36 @@ export default function ReportsScreen() {
     },
   ];
 
-  const handlePrint = (report: typeof reports[0]) => {
-    Alert.alert(
-      report.title,
-      report.summary,
-      [
-        { text: 'Print', onPress: () => Alert.alert('Printing', `${report.title} sent to connected printer`) },
-        { text: 'Share', onPress: () => Share.share({ message: `${report.title}\n\n${report.summary}` }) },
-        { text: 'Close' },
-      ]
-    );
+  const handlePrint = async (report: typeof reports[0]) => {
+    const html = `
+      <!DOCTYPE html><html><head><meta charset="utf-8">
+      <style>
+        body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
+        h1 { font-size: 22px; color: ${report.color}; margin-bottom: 8px; }
+        .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
+        pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
+        .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+      </style></head><body>
+      <h1>${report.title}</h1>
+      <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
+      <pre>${report.summary}</pre>
+      <div class="footer">TBC Bookclub &mdash; Internal Report</div>
+      </body></html>
+    `;
+    try {
+      const { uri } = await Print.printToFileAsync({ html });
+      if (Platform.OS === 'web') {
+        await Print.printAsync({ html });
+        Alert.alert('✅ Downloaded', `${report.title} has been downloaded.`);
+      } else if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: report.title, UTI: 'com.adobe.pdf' });
+        Alert.alert('✅ Downloaded', `${report.title} has been saved to your device.`);
+      } else {
+        Alert.alert('✅ Saved', `Report saved to: ${uri}`);
+      }
+    } catch {
+      Alert.alert('Error', 'Could not generate report. Please try again.');
+    }
   };
 
   const availableReports = reports.filter(r => r.canView);
@@ -113,8 +135,8 @@ export default function ReportsScreen() {
       <View style={styles.introCard}>
         <FileText size={28} color={Colors.primary} />
         <View style={styles.introInfo}>
-          <Text style={styles.introTitle}>Generate & Print Reports</Text>
-          <Text style={styles.introSub}>View and print summaries across all modules</Text>
+          <Text style={styles.introTitle}>Generate & Download Reports</Text>
+          <Text style={styles.introSub}>Tap any report to download it as a PDF</Text>
         </View>
       </View>
 
@@ -135,7 +157,7 @@ export default function ReportsScreen() {
             </View>
             <View style={styles.reportActions}>
               <TouchableOpacity style={styles.printIconBtn} onPress={() => handlePrint(report)}>
-                <Printer size={18} color={report.color} />
+                <Download size={18} color={report.color} />
               </TouchableOpacity>
             </View>
           </TouchableOpacity>

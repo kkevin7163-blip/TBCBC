@@ -30,13 +30,25 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
           AsyncStorage.getItem(STORAGE_KEY_ORDERS),
           AsyncStorage.getItem(STORAGE_KEY_USERS),
         ]);
-        if (storedUser) setUser(JSON.parse(storedUser));
         if (storedOrders) setOrders(JSON.parse(storedOrders));
-        if (storedUsers) {
-          setAllUsers(JSON.parse(storedUsers));
-        } else {
-          setAllUsers(defaultUsers);
-          await AsyncStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(defaultUsers));
+
+        // Load & Migrate Users List
+        let parsedUsers = storedUsers ? JSON.parse(storedUsers) : defaultUsers;
+        parsedUsers = parsedUsers.map((u: any) => {
+          if (u.name === 'Sarah Chen') return { ...u, name: 'Sarah Wairimu' };
+          if (u.name === 'James Wilson') return { ...u, name: 'James Mwangi' };
+          return u;
+        });
+        setAllUsers(parsedUsers);
+        await AsyncStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(parsedUsers));
+
+        // Load & Migrate Current User
+        if (storedUser) {
+          let parsedUser = JSON.parse(storedUser);
+          if (parsedUser.name === 'Sarah Chen') parsedUser.name = 'Sarah Wairimu';
+          if (parsedUser.name === 'James Wilson') parsedUser.name = 'James Mwangi';
+          setUser(parsedUser);
+          await AsyncStorage.setItem(STORAGE_KEY_USER, JSON.stringify(parsedUser));
         }
       } catch (e) {
         console.log('Error loading system data:', e);
@@ -145,12 +157,20 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       const existing = prev.find(item => item.book.id === book.id);
       let updated: CartItem[];
       if (existing) {
+        if (existing.quantity + 1 > book.stock) {
+          Alert.alert('Out of Stock', `Only ${book.stock} copies of this book are available.`);
+          return prev;
+        }
         updated = prev.map(item =>
           item.book.id === book.id
             ? { ...item, quantity: item.quantity + 1 }
             : item
         );
       } else {
+        if (book.stock <= 0) {
+          Alert.alert('Out of Stock', 'This book is currently out of stock.');
+          return prev;
+        }
         updated = [...prev, { book, quantity: 1 }];
       }
       AsyncStorage.setItem(`tbc_cart_${user.id}`, JSON.stringify(updated));
@@ -175,8 +195,33 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
 
   const cartTotal = cart.reduce((sum, item) => sum + item.book.price * item.quantity, 0);
 
-  const purchaseBooks = useCallback((shippingAddress: string = 'Nairobi City Center Club Hub'): string | null => {
+  const purchaseBooks = useCallback(async (shippingAddress: string = 'Nairobi City Center Club Hub'): Promise<string | null> => {
     if (cart.length === 0 || !user) return null;
+
+    // Load fresh catalog from AsyncStorage to check stock
+    let freshCatalog: Book[] = [];
+    try {
+      const storedCatalog = await AsyncStorage.getItem('tbc_catalog');
+      if (storedCatalog) {
+        freshCatalog = JSON.parse(storedCatalog);
+      }
+    } catch (e) {
+      console.log('Error reading catalog in purchaseBooks:', e);
+    }
+
+    // Validate stock
+    for (const item of cart) {
+      const dbBook = freshCatalog.find(b => b.id === item.book.id);
+      const currentStock = dbBook ? dbBook.stock : item.book.stock;
+      if (currentStock <= 0) {
+        Alert.alert('Out of Stock', `"${item.book.title}" is out of stock. Please remove it from your cart before checking out.`);
+        return null;
+      }
+      if (item.quantity > currentStock) {
+        Alert.alert('Insufficient Stock', `"${item.book.title}" only has ${currentStock} copies available. Please reduce the quantity in your cart.`);
+        return null;
+      }
+    }
 
     const newIds = cart.map(item => item.book.id);
     setPurchasedBookIds(prev => {
@@ -263,6 +308,19 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     return hasPermission(user?.role, permission);
   }, [user]);
 
+  const updateProfile = useCallback(async (name: string, phone?: string) => {
+    if (!user) return;
+    const updated = { ...user, name: name.trim(), phone: phone?.trim() ?? user.phone };
+    setUser(updated);
+    await AsyncStorage.setItem(STORAGE_KEY_USER, JSON.stringify(updated));
+    // Also update the entry in allUsers
+    setAllUsers(prev => {
+      const updatedAll = prev.map(u => u.id === updated.id ? { ...u, name: updated.name, phone: updated.phone } : u);
+      AsyncStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(updatedAll));
+      return updatedAll;
+    });
+  }, [user]);
+
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const roleConfig = getRoleConfig(user?.role);
   const isAdmin = user?.role === 'admin';
@@ -296,5 +354,6 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     disputeOrder,
     assignUserRole,
     toggleUserSuspension,
+    updateProfile,
   };
 });

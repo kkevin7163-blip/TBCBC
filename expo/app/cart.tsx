@@ -1,4 +1,4 @@
-﻿import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,11 +7,15 @@ import {
   StyleSheet,
   Animated,
   Alert,
+  Modal,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Stack, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Trash2, ShoppingBag, ArrowLeft } from 'lucide-react-native';
+import { Trash2, ShoppingBag, ArrowLeft, MapPin, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
@@ -45,13 +49,28 @@ export default function CartScreen() {
   const insets = useSafeAreaInsets();
   const { cart, cartTotal, removeFromCart, purchaseBooks } = useAuth();
   const buttonScale = useRef(new Animated.Value(1)).current;
+  const [showAddressModal, setShowAddressModal] = useState(false);
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
 
-  const handleCheckout = () => {
+  const openAddressModal = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setShowAddressModal(true);
+  };
+
+  const handleConfirmCheckout = async () => {
+    if (!deliveryAddress.trim()) {
+      Alert.alert('Address Required', 'Please enter a delivery address to continue.');
+      return;
+    }
+    setIsProcessing(true);
+    setShowAddressModal(false);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const orderId = purchaseBooks();
+    const orderId = await purchaseBooks(deliveryAddress.trim());
+    setIsProcessing(false);
     if (!orderId) return;
     Alert.alert(
-      'Payment Successful!',
+      'Payment Successful! 🎉',
       'Your books have been ordered. Would you like to view your receipt?',
       [
         { text: 'Later', onPress: () => router.back() },
@@ -119,19 +138,55 @@ export default function CartScreen() {
             </View>
             <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
               <TouchableOpacity
-                style={styles.checkoutButton}
-                onPress={handleCheckout}
+                style={[styles.checkoutButton, isProcessing && { opacity: 0.7 }]}
+                onPress={openAddressModal}
                 onPressIn={() => Animated.spring(buttonScale, { toValue: 0.96, useNativeDriver: true }).start()}
                 onPressOut={() => Animated.spring(buttonScale, { toValue: 1, friction: 3, useNativeDriver: true }).start()}
                 activeOpacity={0.9}
+                disabled={isProcessing}
                 testID="checkout-button"
               >
-                <Text style={styles.checkoutText}>Checkout</Text>
+                <Text style={styles.checkoutText}>{isProcessing ? 'Processing…' : 'Checkout'}</Text>
               </TouchableOpacity>
             </Animated.View>
           </View>
         </>
       )}
+
+      {/* Delivery Address Modal */}
+      <Modal visible={showAddressModal} transparent animationType="slide" onRequestClose={() => setShowAddressModal(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalTitleRow}>
+                <MapPin size={20} color={Colors.primary} />
+                <Text style={styles.modalTitle}>Delivery Address</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowAddressModal(false)}>
+                <X size={22} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.modalSubtitle}>Enter where you'd like your books delivered</Text>
+            <TextInput
+              style={styles.addressInput}
+              placeholder="e.g. 12 Kenyatta Avenue, Nairobi, CBD"
+              placeholderTextColor={Colors.textMuted}
+              value={deliveryAddress}
+              onChangeText={setDeliveryAddress}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+            />
+            <TouchableOpacity
+              style={[styles.confirmBtn, !deliveryAddress.trim() && styles.confirmBtnDisabled]}
+              onPress={handleConfirmCheckout}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.confirmBtnText}>Confirm Order</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -261,6 +316,66 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   checkoutText: {
+    fontSize: 16,
+    fontWeight: '600' as const,
+    color: Colors.textLight,
+  },
+  // Modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 28,
+    paddingBottom: 36,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  modalTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: Colors.text,
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    color: Colors.textMuted,
+    marginBottom: 18,
+  },
+  addressInput: {
+    backgroundColor: Colors.surfaceAlt,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 15,
+    color: Colors.text,
+    minHeight: 90,
+    marginBottom: 20,
+  },
+  confirmBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: 14,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  confirmBtnDisabled: {
+    opacity: 0.5,
+  },
+  confirmBtnText: {
     fontSize: 16,
     fontWeight: '600' as const,
     color: Colors.textLight,

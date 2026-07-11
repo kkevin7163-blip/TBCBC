@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Modal,
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Modal, Platform,
 } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  ArrowLeft, Shield, ChevronRight, X, UserCog, FileText, Ban, CheckCircle2,
+  ArrowLeft, Shield, ChevronRight, X, UserCog, FileText, Ban, CheckCircle2, Download,
 } from 'lucide-react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
 import { User, UserRole } from '@/types';
@@ -39,6 +41,10 @@ export default function UserManagementScreen() {
   };
 
   const handleToggleSuspension = (u: User) => {
+    if (u.id === user?.id) {
+      Alert.alert('Not Allowed', 'You cannot suspend your own account.');
+      return;
+    }
     const action = u.isSuspended ? 'unsuspend' : 'suspend';
     Alert.alert(
       u.isSuspended ? 'Unsuspend User' : 'Suspend User',
@@ -63,16 +69,41 @@ export default function UserManagementScreen() {
     );
   };
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     const roleCounts = allUsers.reduce((acc, u) => {
       acc[u.role] = (acc[u.role] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
-    Alert.alert(
-      'User Report',
-      `Total Users: ${allUsers.length}\n\n${Object.entries(roleCounts).map(([r, c]) => `${ROLE_CONFIGS[r as UserRole]?.label ?? r}: ${c}`).join('\n')}`,
-      [{ text: 'Print', onPress: () => Alert.alert('Report Sent', 'Report sent to connected printer') }, { text: 'Close' }]
-    );
+    const summary = `Total Users: ${allUsers.length}\n\n${Object.entries(roleCounts).map(([r, c]) => `${ROLE_CONFIGS[r as UserRole]?.label ?? r}: ${c}`).join('\n')}\n\nSuspended: ${allUsers.filter(u => u.isSuspended).length}`;
+    const html = `
+      <!DOCTYPE html><html><head><meta charset="utf-8">
+      <style>
+        body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
+        h1 { font-size: 22px; color: #C0392B; margin-bottom: 8px; }
+        .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
+        pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
+        .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+      </style></head><body>
+      <h1>User Management Report</h1>
+      <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
+      <pre>${summary}</pre>
+      <div class="footer">TBC Bookclub &mdash; Admin Report</div>
+      </body></html>
+    `;
+    try {
+      const { uri } = await Print.printToFileAsync({ html });
+      if (Platform.OS === 'web') {
+        await Print.printAsync({ html });
+        Alert.alert('✅ Downloaded', 'User report has been downloaded.');
+      } else if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'User Report', UTI: 'com.adobe.pdf' });
+        Alert.alert('✅ Downloaded', 'User report has been saved to your device.');
+      } else {
+        Alert.alert('✅ Saved', `Report saved to: ${uri}`);
+      }
+    } catch {
+      Alert.alert('Error', 'Could not generate report. Please try again.');
+    }
   };
 
   return (
@@ -151,19 +182,26 @@ export default function UserManagementScreen() {
                   </View>
                 </View>
 
-                {/* Suspension toggle */}
-                <TouchableOpacity
-                  style={[styles.suspendBtn, editingUser.isSuspended && styles.unsuspendBtn]}
-                  onPress={() => handleToggleSuspension(editingUser)}
-                >
-                  {editingUser.isSuspended
-                    ? <CheckCircle2 size={16} color="#2D6A4F" />
-                    : <Ban size={16} color="#C0392B" />
-                  }
-                  <Text style={[styles.suspendBtnText, editingUser.isSuspended && styles.unsuspendBtnText]}>
-                    {editingUser.isSuspended ? 'Reinstate Account' : 'Suspend Account'}
-                  </Text>
-                </TouchableOpacity>
+                {/* Suspension toggle — hidden for own account */}
+                {editingUser.id !== user?.id && (
+                  <TouchableOpacity
+                    style={[styles.suspendBtn, editingUser.isSuspended && styles.unsuspendBtn]}
+                    onPress={() => handleToggleSuspension(editingUser)}
+                  >
+                    {editingUser.isSuspended
+                      ? <CheckCircle2 size={16} color="#2D6A4F" />
+                      : <Ban size={16} color="#C0392B" />
+                    }
+                    <Text style={[styles.suspendBtnText, editingUser.isSuspended && styles.unsuspendBtnText]}>
+                      {editingUser.isSuspended ? 'Reinstate Account' : 'Suspend Account'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                {editingUser.id === user?.id && (
+                  <View style={styles.selfNote}>
+                    <Text style={styles.selfNoteText}>⚙ This is your own account</Text>
+                  </View>
+                )}
 
                 <Text style={styles.modalLabel}>Assign Role:</Text>
                 {ROLE_LIST.map(role => (
@@ -255,4 +293,14 @@ const styles = StyleSheet.create({
   roleOptionInfo: { flex: 1 },
   roleOptionLabel: { fontSize: 14, fontWeight: '600' as const, color: Colors.text },
   roleOptionDesc: { fontSize: 12, color: Colors.textMuted, marginTop: 2 },
+  selfNote: {
+    backgroundColor: Colors.surfaceAlt,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  selfNoteText: { fontSize: 13, color: Colors.textMuted, textAlign: 'center' as const },
 });

@@ -1,13 +1,13 @@
-﻿import React from 'react';
+import React, { useState } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert,
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Modal,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowLeft, Truck, Package, MapPin, Clock, CheckCircle,
-  Navigation, Box,
+  Navigation, Box, UserCog, X,
 } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
@@ -27,9 +27,11 @@ const statusFlow: ShipmentStatus[] = ['processing', 'packed', 'in-transit', 'out
 
 export default function ShipmentsScreen() {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
-  const { shipments, updateShipmentStatus } = useApp();
+  const { user, allUsers } = useAuth();
+  const { shipments, updateShipmentStatus, assignShipmentDriver } = useApp();
   const canManage = hasPermission(user?.role, 'manage-shipments');
+  const [showDriverModal, setShowDriverModal] = useState(false);
+  const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(null);
 
   const handleUpdate = (shipId: string, currentStatus: ShipmentStatus) => {
     const currentIdx = statusFlow.indexOf(currentStatus);
@@ -43,6 +45,14 @@ export default function ShipmentsScreen() {
         { text: 'Update', onPress: () => updateShipmentStatus(shipId, nextStatus) },
       ]
     );
+  };
+
+  const handleAssignDriver = (driverId: string, driverName: string) => {
+    if (!selectedShipmentId) return;
+    assignShipmentDriver(selectedShipmentId, driverId, driverName);
+    setShowDriverModal(false);
+    setSelectedShipmentId(null);
+    Alert.alert('Success', `Driver ${driverName} has been assigned to this shipment.`);
   };
 
   return (
@@ -86,7 +96,9 @@ export default function ShipmentsScreen() {
 
               <View style={styles.shipMetaRow}>
                 <Package size={14} color={Colors.textMuted} />
-                <Text style={styles.shipMetaText}>{ship.carrier}</Text>
+                <Text style={styles.shipMetaText}>
+                  {ship.driverName ? `Driver: ${ship.driverName}` : `Carrier: ${ship.carrier}`}
+                </Text>
                 <MapPin size={14} color={Colors.textMuted} style={{ marginLeft: 16 }} />
                 <Text style={styles.shipMetaText} numberOfLines={1}>{ship.destination}</Text>
               </View>
@@ -109,13 +121,27 @@ export default function ShipmentsScreen() {
               </View>
 
               {canManage && ship.status !== 'delivered' && (
-                <TouchableOpacity
-                  style={styles.updateBtn}
-                  onPress={() => handleUpdate(ship.id, ship.status)}
-                >
-                  <Truck size={16} color={Colors.textLight} />
-                  <Text style={styles.updateBtnText}>Advance to {statusConfig[statusFlow[currentIdx + 1]].label}</Text>
-                </TouchableOpacity>
+                <View style={styles.actionBtnRow}>
+                  <TouchableOpacity
+                    style={styles.updateCardBtn}
+                    onPress={() => handleUpdate(ship.id, ship.status)}
+                  >
+                    <Truck size={15} color={Colors.textLight} />
+                    <Text style={styles.updateCardBtnText}>Advance</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.assignDriverBtn}
+                    onPress={() => {
+                      setSelectedShipmentId(ship.id);
+                      setShowDriverModal(true);
+                    }}
+                  >
+                    <UserCog size={15} color={Colors.primary} />
+                    <Text style={styles.assignDriverBtnText}>
+                      {ship.driverId ? 'Reassign Driver' : 'Assign Driver'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
           );
@@ -124,6 +150,40 @@ export default function ShipmentsScreen() {
           <Text style={styles.emptyText}>No shipments to track</Text>
         )}
       </ScrollView>
+
+      {/* Driver Selection Modal */}
+      <Modal visible={showDriverModal} transparent animationType="fade" onRequestClose={() => setShowDriverModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Assign Driver</Text>
+              <TouchableOpacity onPress={() => setShowDriverModal(false)}>
+                <X size={22} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {allUsers.filter(u => u.role === 'driver').map(driver => (
+                <TouchableOpacity
+                  key={driver.id}
+                  style={styles.driverOption}
+                  onPress={() => handleAssignDriver(driver.id, driver.name)}
+                >
+                  <View style={styles.driverAvatar}>
+                    <Text style={styles.driverAvatarText}>{driver.name.charAt(0).toUpperCase()}</Text>
+                  </View>
+                  <View style={styles.driverInfo}>
+                    <Text style={styles.driverName}>{driver.name}</Text>
+                    <Text style={styles.driverEmail}>{driver.email}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+              {allUsers.filter(u => u.role === 'driver').length === 0 && (
+                <Text style={styles.emptyModalText}>No drivers registered yet</Text>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -183,4 +243,37 @@ const styles = StyleSheet.create({
   },
   updateBtnText: { fontSize: 14, fontWeight: '600' as const, color: Colors.textLight },
   emptyText: { fontSize: 14, color: Colors.textMuted, textAlign: 'center', paddingTop: 40 },
+  actionBtnRow: {
+    flexDirection: 'row', gap: 10, marginTop: 14,
+  },
+  updateCardBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 12,
+  },
+  updateCardBtnText: { fontSize: 14, fontWeight: '600' as const, color: Colors.textLight },
+  assignDriverBtn: {
+    flex: 1.2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: Colors.surfaceAlt, borderRadius: 12, paddingVertical: 12,
+    borderWidth: 1, borderColor: Colors.primary,
+  },
+  assignDriverBtnText: { fontSize: 14, fontWeight: '600' as const, color: Colors.primary },
+  // Modal
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  modalCard: { backgroundColor: Colors.surface, borderRadius: 20, padding: 24, width: '100%', maxHeight: '80%' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  modalTitle: { fontSize: 18, fontWeight: '600' as const, color: Colors.text },
+  emptyModalText: { fontSize: 14, color: Colors.textMuted, textAlign: 'center', paddingVertical: 20 },
+  driverOption: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: Colors.surfaceAlt, borderRadius: 14, padding: 14,
+    marginBottom: 8, borderWidth: 1, borderColor: Colors.cardBorder,
+  },
+  driverAvatar: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: '#D35400',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  driverAvatarText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' as const },
+  driverInfo: { flex: 1 },
+  driverName: { fontSize: 14, fontWeight: '600' as const, color: Colors.text },
+  driverEmail: { fontSize: 12, color: Colors.textMuted, marginTop: 2 },
 });

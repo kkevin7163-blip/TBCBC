@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert,
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Platform,
 } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  ArrowLeft, TrendingUp, TrendingDown, Printer,
+  ArrowLeft, TrendingUp, TrendingDown, Download,
   ShoppingBag, Receipt, CheckCircle, Clock, AlertTriangle, Package, DollarSign, ClipboardList, Truck,
 } from 'lucide-react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
 import { useApp } from '@/contexts/AppContext';
@@ -55,12 +57,37 @@ export default function FinanceScreen() {
   const disputedOrders = orders.filter(o => o.disputed);
   const pendingSupplierPayments = transactions.filter(t => t.type === 'supplier-payment' && t.status === 'pending');
 
-  const handlePrint = () => {
-    Alert.alert(
-      'Financial Report',
-      `Monthly Summary\n\nRevenue: ${formatKESDecimal(revenue)}\nExpenses: ${formatKESDecimal(expenses)}\nRefunds: ${formatKESDecimal(refunds)}\nNet Profit: ${formatKESDecimal(netProfit)}\n\nTransactions: ${transactions.length}\nUnpaid Orders: ${unpaidOrders.length}\nDisputed Payments: ${disputedOrders.length}`,
-      [{ text: 'Print', onPress: () => Alert.alert('Report Sent', 'Report sent to connected printer') }, { text: 'Close' }]
-    );
+  const handlePrint = async () => {
+    const reportContent = `Monthly Financial Summary\n\nRevenue: ${formatKESDecimal(revenue)}\nExpenses: ${formatKESDecimal(expenses)}\nRefunds: ${formatKESDecimal(refunds)}\nNet Profit: ${formatKESDecimal(netProfit)}\n\nTotal Transactions: ${transactions.length}\nUnpaid Orders: ${unpaidOrders.length}\nDisputed Payments: ${disputedOrders.length}`;
+    const html = `
+      <!DOCTYPE html><html><head><meta charset="utf-8">
+      <style>
+        body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
+        h1 { font-size: 22px; color: #8E44AD; margin-bottom: 8px; }
+        .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
+        pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
+        .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+      </style></head><body>
+      <h1>Financial Report</h1>
+      <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
+      <pre>${reportContent}</pre>
+      <div class="footer">TBC Bookclub &mdash; Finance Report</div>
+      </body></html>
+    `;
+    try {
+      const { uri } = await Print.printToFileAsync({ html });
+      if (Platform.OS === 'web') {
+        await Print.printAsync({ html });
+        Alert.alert('\u2705 Downloaded', 'Financial report has been downloaded.');
+      } else if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Financial Report', UTI: 'com.adobe.pdf' });
+        Alert.alert('\u2705 Downloaded', 'Financial report has been saved to your device.');
+      } else {
+        Alert.alert('\u2705 Saved', `Report saved to: ${uri}`);
+      }
+    } catch {
+      Alert.alert('Error', 'Could not generate report. Please try again.');
+    }
   };
 
   const handleMarkPaid = (order: Order) => {
@@ -108,7 +135,7 @@ export default function FinanceScreen() {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Finance</Text>
         <TouchableOpacity onPress={handlePrint} style={styles.printBtn}>
-          <Printer size={18} color={Colors.primary} />
+          <Download size={18} color={Colors.primary} />
         </TouchableOpacity>
       </View>
 

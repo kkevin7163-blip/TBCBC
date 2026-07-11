@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  Modal,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -25,6 +29,10 @@ import {
   Package,
   Users,
   FileText,
+  X,
+  User,
+  Phone,
+  Mail,
 } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
@@ -58,8 +66,30 @@ function MenuRow({ icon, label, onPress, badge, badgeColor }: { icon: React.Reac
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, logout, isLoggingOut, purchasedBookIds } = useAuth();
+  const { user, logout, isLoggingOut, purchasedBookIds, updateProfile } = useAuth();
   const roleConfig = user?.role ? ROLE_CONFIGS[user.role] : undefined;
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editName, setEditName] = useState(user?.name ?? '');
+  const [editPhone, setEditPhone] = useState(user?.phone ?? '');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const openEditProfile = () => {
+    setEditName(user?.name ?? '');
+    setEditPhone(user?.phone ?? '');
+    setShowEditModal(true);
+  };
+
+  const handleSaveProfile = async () => {
+    if (!editName.trim()) {
+      Alert.alert('Required', 'Name cannot be empty.');
+      return;
+    }
+    setIsSaving(true);
+    await updateProfile(editName, editPhone);
+    setIsSaving(false);
+    setShowEditModal(false);
+    Alert.alert('✅ Profile Updated', 'Your profile has been saved successfully.');
+  };
 
   const handleLogout = () => {
     Alert.alert(
@@ -234,7 +264,11 @@ export default function ProfileScreen() {
         <View style={styles.menuSection}>
           <Text style={styles.menuSectionTitle}>Account</Text>
           <View style={styles.menuCard}>
-            <MenuRow icon={<Settings size={20} color={Colors.textSecondary} />} label="Settings" />
+            <MenuRow
+              icon={<Settings size={20} color={Colors.textSecondary} />}
+              label="Edit Profile"
+              onPress={openEditProfile}
+            />
             <View style={styles.menuDivider} />
             <MenuRow
               icon={<LogOut size={20} color={Colors.error} />}
@@ -246,6 +280,58 @@ export default function ProfileScreen() {
 
         <Text style={styles.version}>TBC Bookclub v2.0.0</Text>
       </ScrollView>
+
+      {/* Edit Profile Modal */}
+      <Modal visible={showEditModal} transparent animationType="slide" onRequestClose={() => setShowEditModal(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.editModalOverlay}>
+          <View style={styles.editModalCard}>
+            <View style={styles.editModalHeader}>
+              <Text style={styles.editModalTitle}>Edit Profile</Text>
+              <TouchableOpacity onPress={() => setShowEditModal(false)}>
+                <X size={22} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.editField}>
+              <View style={styles.editFieldIcon}><User size={16} color={Colors.textMuted} /></View>
+              <TextInput
+                style={styles.editInput}
+                placeholder="Display Name"
+                placeholderTextColor={Colors.textMuted}
+                value={editName}
+                onChangeText={setEditName}
+              />
+            </View>
+
+            <View style={styles.editField}>
+              <View style={styles.editFieldIcon}><Mail size={16} color={Colors.textMuted} /></View>
+              <Text style={styles.editInputLocked}>{user?.email}</Text>
+              <Text style={styles.editInputLockedNote}>Cannot be changed</Text>
+            </View>
+
+            <View style={styles.editField}>
+              <View style={styles.editFieldIcon}><Phone size={16} color={Colors.textMuted} /></View>
+              <TextInput
+                style={styles.editInput}
+                placeholder="Phone number (optional)"
+                placeholderTextColor={Colors.textMuted}
+                value={editPhone}
+                onChangeText={setEditPhone}
+                keyboardType="phone-pad"
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[styles.editSaveBtn, isSaving && { opacity: 0.7 }]}
+              onPress={handleSaveProfile}
+              disabled={isSaving}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.editSaveBtnText}>{isSaving ? 'Saving…' : 'Save Changes'}</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -421,5 +507,74 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
     marginTop: 8,
+  },
+  // Edit Profile Modal
+  editModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  editModalCard: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 28,
+    paddingBottom: 36,
+  },
+  editModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 22,
+  },
+  editModalTitle: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: Colors.text,
+  },
+  editField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceAlt,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    paddingHorizontal: 14,
+    marginBottom: 14,
+    minHeight: 52,
+  },
+  editFieldIcon: {
+    width: 28,
+    alignItems: 'center',
+  },
+  editInput: {
+    flex: 1,
+    fontSize: 15,
+    color: Colors.text,
+    paddingVertical: 14,
+    marginLeft: 6,
+  },
+  editInputLocked: {
+    flex: 1,
+    fontSize: 15,
+    color: Colors.textMuted,
+    marginLeft: 6,
+  },
+  editInputLockedNote: {
+    fontSize: 10,
+    color: Colors.textMuted,
+    fontStyle: 'italic' as const,
+  },
+  editSaveBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: 14,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  editSaveBtnText: {
+    fontSize: 16,
+    fontWeight: '600' as const,
+    color: Colors.textLight,
   },
 });

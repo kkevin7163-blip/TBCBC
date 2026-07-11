@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -22,6 +22,8 @@ const demoAccounts = [
   { email: 'finance@tbc.com', password: 'password123', label: 'Finance Manager' },
   { email: 'supplier@tbc.com', password: 'password123', label: 'Supplier' },
   { email: 'inventory@tbc.com', password: 'password123', label: 'Inventory Manager' },
+  { email: 'driver@tbc.com', password: 'password123', label: 'Driver' },
+  { email: 'alice@tbc.com', password: 'password123', label: 'Driver (Alice)' },
 ];
 
 export default function LoginScreen() {
@@ -59,6 +61,31 @@ export default function LoginScreen() {
   };
   const handlePressOut = () => {
     Animated.spring(buttonScale, { toValue: 1, friction: 3, useNativeDriver: true }).start();
+  };
+
+  const handleForgotPassword = () => {
+    Alert.prompt(
+      'Forgot Password',
+      'Enter your email address and we\'ll send you a reset link.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Send Reset Link',
+          onPress: (enteredEmail) => {
+            if (!enteredEmail?.trim()) {
+              Alert.alert('Error', 'Please enter a valid email address.');
+              return;
+            }
+            Alert.alert(
+              'Reset Link Sent',
+              `If ${enteredEmail.trim()} is registered, a password reset link has been sent to your inbox.`
+            );
+          },
+        },
+      ],
+      'plain-text',
+      email
+    );
   };
 
   return (
@@ -115,6 +142,14 @@ export default function LoginScreen() {
               />
             </View>
           </View>
+
+          <TouchableOpacity
+            style={styles.forgotLink}
+            onPress={handleForgotPassword}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.forgotLinkText}>Forgot password?</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.credentialsHint}
@@ -344,5 +379,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.primary,
     fontWeight: '600' as const,
+  },
+  forgotLink: {
+    alignSelf: 'flex-end',
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  forgotLinkText: {
+    fontSize: 13,
+    color: Colors.primary,
+    fontWeight: '500' as const,
   },
 });

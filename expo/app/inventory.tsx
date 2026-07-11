@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Modal,
-  TextInput,
+  TextInput, Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowLeft, Package, AlertTriangle, CheckCircle, XCircle,
-  Edit3, X, FileText, Printer,
+  Edit3, X, FileText, Download,
 } from 'lucide-react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
 import { useApp } from '@/contexts/AppContext';
@@ -46,15 +48,40 @@ export default function InventoryScreen() {
     Alert.alert('Updated', `Stock updated to ${stock} units`);
   };
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     const lowCount = inventory.filter(i => i.status === 'low-stock').length;
     const outCount = inventory.filter(i => i.status === 'out-of-stock').length;
     const total = inventory.reduce((s, i) => s + i.currentStock, 0);
-    Alert.alert(
-      'Inventory Report',
-      `Total Books: ${inventory.length}\nTotal Units: ${total}\nIn Stock: ${inventory.length - lowCount - outCount}\nLow Stock: ${lowCount}\nOut of Stock: ${outCount}`,
-      [{ text: 'Print', onPress: () => Alert.alert('Report Sent', 'Report sent to connected printer') }, { text: 'Close' }]
-    );
+    const summaryText = `Total Books: ${inventory.length}\nTotal Units: ${total}\nIn Stock: ${inventory.length - lowCount - outCount}\nLow Stock: ${lowCount}\nOut of Stock: ${outCount}`;
+    const html = `
+      <!DOCTYPE html><html><head><meta charset="utf-8">
+      <style>
+        body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
+        h1 { font-size: 22px; color: #16A085; margin-bottom: 8px; }
+        .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
+        pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
+        .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+      </style></head><body>
+      <h1>Inventory Status Report</h1>
+      <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
+      <pre>${summaryText}</pre>
+      <div class="footer">TBC Bookclub &mdash; Inventory Management</div>
+      </body></html>
+    `;
+    try {
+      const { uri } = await Print.printToFileAsync({ html });
+      if (Platform.OS === 'web') {
+        await Print.printAsync({ html });
+        Alert.alert('✅ Downloaded', 'Inventory report has been downloaded.');
+      } else if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Inventory Report', UTI: 'com.adobe.pdf' });
+        Alert.alert('✅ Downloaded', 'Inventory report has been saved to your device.');
+      } else {
+        Alert.alert('✅ Saved', `Report saved to: ${uri}`);
+      }
+    } catch {
+      Alert.alert('Error', 'Could not generate report. Please try again.');
+    }
   };
 
   return (
@@ -66,7 +93,7 @@ export default function InventoryScreen() {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Inventory</Text>
         <TouchableOpacity onPress={handlePrint} style={styles.printBtn}>
-          <Printer size={18} color={Colors.primary} />
+          <Download size={18} color={Colors.primary} />
         </TouchableOpacity>
       </View>
 

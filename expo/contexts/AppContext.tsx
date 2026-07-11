@@ -42,6 +42,7 @@ const STORAGE_SUPPLIER_ORDERS = 'tbc_supplier_orders';
 const STORAGE_INVENTORY = 'tbc_inventory';
 const STORAGE_CATALOG = 'tbc_catalog';
 const STORAGE_BORROW_REQUESTS = 'tbc_borrow_requests';
+const STORAGE_PROCESSED_ORDERS = 'tbc_processed_orders';
 
 function getInventoryFromBooks(catalog: Book[]): InventoryRecord[] {
   return catalog.map((b, idx) => ({
@@ -74,6 +75,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
   const [inventory, setInventory] = useState<InventoryRecord[]>([]);
   const [catalog, setCatalog] = useState<Book[]>([]);
   const [borrowRequests, setBorrowRequests] = useState<BorrowRequest[]>([]);
+  const [processedOrders, setProcessedOrders] = useState<string[]>([]);
 
   const dataQuery = useQuery({
     queryKey: ['app-data'],
@@ -92,6 +94,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
         storedInventory,
         storedCatalog,
         storedBorrowRequests,
+        storedProcessedOrders,
       ] = await Promise.all([
         AsyncStorage.getItem(STORAGE_MY_BOOKS),
         AsyncStorage.getItem(STORAGE_SWAPS),
@@ -106,15 +109,47 @@ export const [AppProvider, useApp] = createContextHook(() => {
         AsyncStorage.getItem(STORAGE_INVENTORY),
         AsyncStorage.getItem(STORAGE_CATALOG),
         AsyncStorage.getItem(STORAGE_BORROW_REQUESTS),
+        AsyncStorage.getItem(STORAGE_PROCESSED_ORDERS),
       ]);
 
       const loadedCatalog: Book[] = storedCatalog ? JSON.parse(storedCatalog) : defaultBooks;
+
+      // Migrate Swaps
+      let parsedSwaps = storedSwaps ? JSON.parse(storedSwaps) : initialSwapListings;
+      parsedSwaps = parsedSwaps.map((s: any) => {
+        if (s.ownerName === 'Sarah Chen') return { ...s, ownerName: 'Sarah Wairimu' };
+        if (s.ownerName === 'James Wilson') return { ...s, ownerName: 'James Mwangi' };
+        return s;
+      });
+      await AsyncStorage.setItem(STORAGE_SWAPS, JSON.stringify(parsedSwaps));
+
+      // Migrate Conversations
+      let parsedConvs = storedConvs ? JSON.parse(storedConvs) : initialConversations;
+      parsedConvs = parsedConvs.map((c: any) => {
+        const participantNames = c.participantNames.map((name: string) => {
+          if (name === 'Sarah Chen') return 'Sarah Wairimu';
+          if (name === 'James Wilson') return 'James Mwangi';
+          return name;
+        });
+        return { ...c, participantNames };
+      });
+      await AsyncStorage.setItem(STORAGE_CONVERSATIONS, JSON.stringify(parsedConvs));
+
+      // Migrate Messages
+      let parsedMsgs = storedMsgs ? JSON.parse(storedMsgs) : initialMessages;
+      parsedMsgs = parsedMsgs.map((m: any) => {
+        if (m.senderName === 'Sarah Chen') return { ...m, senderName: 'Sarah Wairimu' };
+        if (m.senderName === 'James Wilson') return { ...m, senderName: 'James Mwangi' };
+        return m;
+      });
+      await AsyncStorage.setItem(STORAGE_MESSAGES, JSON.stringify(parsedMsgs));
+
       return {
         myBooks: storedBooks ? JSON.parse(storedBooks) : initialMyBooks,
-        swapListings: storedSwaps ? JSON.parse(storedSwaps) : initialSwapListings,
+        swapListings: parsedSwaps,
         swapRequests: storedRequests ? JSON.parse(storedRequests) : initialSwapRequests,
-        conversations: storedConvs ? JSON.parse(storedConvs) : initialConversations,
-        messages: storedMsgs ? JSON.parse(storedMsgs) : initialMessages,
+        conversations: parsedConvs,
+        messages: parsedMsgs,
         announcements: storedAnnouncements ? JSON.parse(storedAnnouncements) : defaultAnnouncements,
         events: storedEvents ? JSON.parse(storedEvents) : initialEvents,
         shipments: storedShipments ? JSON.parse(storedShipments) : initialShipments,
@@ -123,6 +158,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
         inventory: storedInventory ? JSON.parse(storedInventory) : getInventoryFromBooks(loadedCatalog),
         catalog: loadedCatalog,
         borrowRequests: storedBorrowRequests ? JSON.parse(storedBorrowRequests) : [],
+        processedOrders: storedProcessedOrders ? JSON.parse(storedProcessedOrders) : [],
       };
     },
   });
@@ -142,6 +178,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
       setInventory(dataQuery.data.inventory);
       setCatalog(dataQuery.data.catalog);
       setBorrowRequests(dataQuery.data.borrowRequests);
+      setProcessedOrders(dataQuery.data.processedOrders);
     }
   }, [dataQuery.data]);
 
@@ -349,6 +386,17 @@ export const [AppProvider, useApp] = createContextHook(() => {
     });
   }, []);
 
+  const assignShipmentDriver = useCallback((shipmentId: string, driverId: string, driverName: string) => {
+    setShipments(prev => {
+      const updated = prev.map(s => {
+        if (s.id !== shipmentId) return s;
+        return { ...s, driverId, driverName, carrier: driverName };
+      });
+      AsyncStorage.setItem(STORAGE_SHIPMENTS, JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
   /** Called when an order's paymentStatus becomes 'paid'. Creates a shipment automatically. */
   const createShipmentForOrder = useCallback((orderId: string, orderItems: import('@/types').OrderItem[], destination: string) => {
     setShipments(prev => {
@@ -378,6 +426,67 @@ export const [AppProvider, useApp] = createContextHook(() => {
       createShipmentForOrder(order.id, order.items, order.shippingAddress || 'Nairobi City Center Club Hub');
     });
   }, [orders, createShipmentForOrder]);
+
+  // Automatically deduct stock when customer orders are placed (created)
+  useEffect(() => {
+    if (!orders || orders.length === 0 || catalog.length === 0) return;
+
+    const unprocessed = orders.filter(o => !processedOrders.includes(o.id));
+    if (unprocessed.length === 0) return;
+
+    setCatalog(prevCatalog => {
+      const nextCatalog = prevCatalog.map(book => {
+        let totalDeduction = 0;
+        unprocessed.forEach(order => {
+          order.items.forEach(item => {
+            if (item.bookId === book.id) {
+              totalDeduction += item.quantity;
+            }
+          });
+        });
+        return totalDeduction > 0 ? { ...book, stock: Math.max(0, book.stock - totalDeduction) } : book;
+      });
+      AsyncStorage.setItem(STORAGE_CATALOG, JSON.stringify(nextCatalog));
+      return nextCatalog;
+    });
+
+    setInventory(prevInventory => {
+      const nextInventory = prevInventory.map(inv => {
+        let totalDeduction = 0;
+        let lastOrderUser = 'System';
+        let lastOrderUserId = 'system';
+        unprocessed.forEach(order => {
+          order.items.forEach(item => {
+            if (item.bookId === inv.bookId) {
+              totalDeduction += item.quantity;
+              lastOrderUser = order.userName;
+              lastOrderUserId = order.userId;
+            }
+          });
+        });
+        if (totalDeduction > 0) {
+          const nextStock = Math.max(0, inv.currentStock - totalDeduction);
+          const status = nextStock === 0 ? 'out-of-stock' as const : nextStock <= inv.minStock ? 'low-stock' as const : 'in-stock' as const;
+          return {
+            ...inv,
+            currentStock: nextStock,
+            lastUpdated: new Date().toISOString(),
+            updatedById: lastOrderUserId,
+            updatedByName: lastOrderUser,
+            status,
+          };
+        }
+        return inv;
+      });
+      AsyncStorage.setItem(STORAGE_INVENTORY, JSON.stringify(nextInventory));
+      return nextInventory;
+    });
+
+    const nextProcessed = [...processedOrders, ...unprocessed.map(o => o.id)];
+    setProcessedOrders(nextProcessed);
+    AsyncStorage.setItem(STORAGE_PROCESSED_ORDERS, JSON.stringify(nextProcessed));
+
+  }, [orders, processedOrders, catalog.length]);
 
   // ── Transactions ─────────────────────────────────────────
   const addTransaction = useCallback((txn: FinancialTransaction) => {
@@ -550,6 +659,7 @@ export const [AppProvider, useApp] = createContextHook(() => {
     addEvent,
     removeEvent,
     updateShipmentStatus,
+    assignShipmentDriver,
     createShipmentForOrder,
     addTransaction,
     updateTransactionStatus,

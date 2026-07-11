@@ -154,6 +154,21 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     ],
     dashboardTitle: 'Inventory Dashboard',
   },
+  driver: {
+    key: 'driver',
+    label: 'Driver',
+    description: 'Delivers orders — marks shipments as delivered',
+    color: '#D35400',
+    icon: 'truck',
+    permissions: [
+      'view-books',
+      'view-announcements',
+      'chat',
+      'view-shipments',
+      'manage-shipments',
+    ],
+    dashboardTitle: 'Driver Dashboard',
+  },
 };
 
 export const ROLE_LIST: RoleConfig[] = [
@@ -163,6 +178,7 @@ export const ROLE_LIST: RoleConfig[] = [
   ROLE_CONFIGS.finance,
   ROLE_CONFIGS.supplier,
   ROLE_CONFIGS.inventory,
+  ROLE_CONFIGS.driver,
 ];
 
 export function hasPermission(role: UserRole | undefined, permission: Permission): boolean {
