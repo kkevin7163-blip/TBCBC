@@ -19,6 +19,7 @@ export interface User {
   phone?: string;
   department?: string;
   isSuspended?: boolean;
+  isApproved?: boolean;
 }
 
 export interface Book {
@@ -116,7 +117,8 @@ export interface ChatMessage {
 }
 
 export type OrderStatus = 'pending' | 'confirmed' | 'shipped' | 'delivered';
-export type PaymentStatus = 'unpaid' | 'paid' | 'refunded';
+export type PaymentStatus = 'unpaid' | 'pending-confirmation' | 'paid' | 'refunded';
+export type DisputeResolution = 'in-favor' | 'against' | null;
 
 export interface OrderItem {
   bookId: string;
@@ -138,6 +140,16 @@ export interface Order {
   shippingAddress?: string;
   disputed?: boolean;
   disputeReason?: string;
+  disputeResolution?: DisputeResolution;
+  disputeResolvedAt?: string;
+  clientConfirmed?: boolean;
+  clientConfirmedAt?: string;
+  // Payment details submitted by the customer
+  paymentMethod?: 'mpesa' | 'card';
+  mpesaCode?: string;        // 11-char MPESA transaction code
+  cardLast4?: string;        // last 4 digits of card for display only
+  paymentRejected?: boolean;
+  paymentRejectionReason?: string;
 }
 
 export interface MeetupEvent {
@@ -196,11 +208,36 @@ export interface SupplierOrder {
   bookTitle: string;
   bookCover: string;
   quantity: number;
+  /** Original price suggested by inventory manager */
+  suggestedUnitCost: number;
+  /** Agreed unit cost (set/confirmed by supplier, then confirmed by inventory manager) */
   unitCost: number;
   totalCost: number;
-  status: 'requested' | 'confirmed' | 'shipped' | 'received';
+  /**
+   * requested        — inventory manager placed the order
+   * accepted         — supplier accepted the order (may have adjusted price)
+   * price-confirmed  — inventory manager confirmed the agreed price
+   * shipped          — supplier has shipped the goods
+   * received         — inventory manager marked as received, stock updated
+   * payment-pending  — finance manager has paid supplier (awaiting supplier confirmation)
+   * payment-confirmed — supplier confirmed receipt of payment
+   */
+  status:
+    | 'requested'
+    | 'accepted'
+    | 'price-confirmed'
+    | 'shipped'
+    | 'received'
+    | 'payment-pending'
+    | 'payment-confirmed';
   createdAt: string;
   expectedDelivery?: string;
+  supplierAccepted?: boolean;
+  managerConfirmed?: boolean;
+  receivedAt?: string;
+  paymentTransactionId?: string;
+  paymentConfirmedAt?: string;
+  notes?: string;
 }
 
 export interface InventoryRecord {

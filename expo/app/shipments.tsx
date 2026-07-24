@@ -7,12 +7,12 @@ import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowLeft, Truck, Package, MapPin, Clock, CheckCircle,
-  Navigation, Box, UserCog, X,
+  Navigation, Box, UserCog, X, MessageSquare,
 } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
 import { useApp } from '@/contexts/AppContext';
-import { Shipment, ShipmentStatus } from '@/types';
+import { ShipmentStatus } from '@/types';
 import { hasPermission } from '@/config/roles';
 
 const statusConfig: Record<ShipmentStatus, { color: string; label: string; icon: React.ReactNode }> = {
@@ -27,8 +27,8 @@ const statusFlow: ShipmentStatus[] = ['processing', 'packed', 'in-transit', 'out
 
 export default function ShipmentsScreen() {
   const insets = useSafeAreaInsets();
-  const { user, allUsers } = useAuth();
-  const { shipments, updateShipmentStatus, assignShipmentDriver } = useApp();
+  const { user, allUsers, orders } = useAuth();
+  const { shipments, updateShipmentStatus, assignShipmentDriver, startConversation } = useApp();
   const canManage = hasPermission(user?.role, 'manage-shipments');
   const [showDriverModal, setShowDriverModal] = useState(false);
   const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(null);
@@ -55,6 +55,10 @@ export default function ShipmentsScreen() {
     Alert.alert('Success', `Driver ${driverName} has been assigned to this shipment.`);
   };
 
+  const visibleShipments = user?.role === 'driver'
+    ? shipments.filter(s => s.driverId === user.id)
+    : shipments;
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -67,7 +71,7 @@ export default function ShipmentsScreen() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {shipments.map(ship => {
+        {visibleShipments.map(ship => {
           const config = statusConfig[ship.status];
           const currentIdx = statusFlow.indexOf(ship.status);
           const progress = ((currentIdx + 1) / statusFlow.length) * 100;
@@ -120,33 +124,55 @@ export default function ShipmentsScreen() {
                 )}
               </View>
 
-              {canManage && ship.status !== 'delivered' && (
-                <View style={styles.actionBtnRow}>
+              {canManage && (
+                <View style={{ marginTop: 14, gap: 10 }}>
+                  {ship.status !== 'delivered' && (
+                    <View style={styles.actionBtnRow}>
+                      <TouchableOpacity
+                        style={styles.updateCardBtn}
+                        onPress={() => handleUpdate(ship.id, ship.status)}
+                      >
+                        <Truck size={15} color={Colors.textLight} />
+                        <Text style={styles.updateCardBtnText}>Advance</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.assignDriverBtn}
+                        onPress={() => {
+                          setSelectedShipmentId(ship.id);
+                          setShowDriverModal(true);
+                        }}
+                      >
+                        <UserCog size={15} color={Colors.primary} />
+                        <Text style={styles.assignDriverBtnText}>
+                          {ship.driverId ? 'Reassign Driver' : 'Assign Driver'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
                   <TouchableOpacity
-                    style={styles.updateCardBtn}
-                    onPress={() => handleUpdate(ship.id, ship.status)}
-                  >
-                    <Truck size={15} color={Colors.textLight} />
-                    <Text style={styles.updateCardBtnText}>Advance</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.assignDriverBtn}
+                    style={[styles.assignDriverBtn, { width: '100%' }]}
                     onPress={() => {
-                      setSelectedShipmentId(ship.id);
-                      setShowDriverModal(true);
+                      const order = orders.find(o => o.id === ship.orderId);
+                      if (order) {
+                        const convId = startConversation(user.id, user.name, order.userId, order.userName);
+                        router.push({
+                          pathname: '/chat-room',
+                          params: { id: convId, name: order.userName }
+                        });
+                      } else {
+                        Alert.alert('Error', 'Customer not found for this order.');
+                      }
                     }}
                   >
-                    <UserCog size={15} color={Colors.primary} />
-                    <Text style={styles.assignDriverBtnText}>
-                      {ship.driverId ? 'Reassign Driver' : 'Assign Driver'}
-                    </Text>
+                    <MessageSquare size={15} color={Colors.primary} />
+                    <Text style={styles.assignDriverBtnText}>Feedback with Customer</Text>
                   </TouchableOpacity>
                 </View>
               )}
             </View>
           );
         })}
-        {shipments.length === 0 && (
+        {visibleShipments.length === 0 && (
           <Text style={styles.emptyText}>No shipments to track</Text>
         )}
       </ScrollView>

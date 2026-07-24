@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -17,7 +17,8 @@ import {
   ShoppingCart,
   BookOpen,
   Clock,
-  Check,
+  Minus,
+  Plus,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import Colors from '@/constants/colors';
@@ -28,12 +29,12 @@ import { formatKES } from '@/utils/currency';
 export default function BookDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
-  const { addToCart, purchasedBookIds } = useAuth();
+  const { addToCart } = useAuth();
   const { catalog } = useApp();
   const buttonScale = useRef(new Animated.Value(1)).current;
+  const [quantity, setQuantity] = useState(1);
 
-  const book = catalog.find(b => b.id === id);
-  const isPurchased = book ? purchasedBookIds.includes(book.id) : false;
+  const book = catalog.find(b => b.id === id && !b.isBorrowable);
 
   if (!book) {
     return (
@@ -50,9 +51,13 @@ export default function BookDetailScreen() {
   }
 
   const handleAddToCart = () => {
+    if (quantity > book.stock) {
+      Alert.alert('Out of Stock', `Only ${book.stock} copies available.`);
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    addToCart(book);
-    Alert.alert('Added to Cart', `"${book.title}" has been added to your cart.`);
+    addToCart(book, quantity);
+    Alert.alert('Added to Cart', `${quantity}x "${book.title}" added to your cart.`);
   };
 
   const handlePressIn = () => {
@@ -122,12 +127,6 @@ export default function BookDetailScreen() {
 
           <View style={styles.priceRow}>
             <Text style={styles.price}>{formatKES(book.price)}</Text>
-            {isPurchased && (
-              <View style={styles.purchasedBadge}>
-                <Check size={14} color={Colors.success} />
-                <Text style={styles.purchasedText}>Purchased</Text>
-              </View>
-            )}
           </View>
 
           {book.stock <= 0 && (
@@ -144,6 +143,25 @@ export default function BookDetailScreen() {
       </ScrollView>
 
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
+        {book.stock > 0 && (
+          <View style={styles.quantityContainer}>
+            <TouchableOpacity 
+              style={styles.qtyBtn} 
+              onPress={() => setQuantity(Math.max(1, quantity - 1))}
+              disabled={quantity <= 1}
+            >
+              <Minus size={20} color={quantity <= 1 ? Colors.textMuted : Colors.text} />
+            </TouchableOpacity>
+            <Text style={styles.qtyText}>{quantity}</Text>
+            <TouchableOpacity 
+              style={styles.qtyBtn}
+              onPress={() => setQuantity(Math.min(book.stock, quantity + 1))}
+              disabled={quantity >= book.stock}
+            >
+              <Plus size={20} color={quantity >= book.stock ? Colors.textMuted : Colors.text} />
+            </TouchableOpacity>
+          </View>
+        )}
         <Animated.View style={[styles.addToCartWrapper, { transform: [{ scale: buttonScale }] }]}>
           <TouchableOpacity
             style={[styles.addToCartButton, book.stock <= 0 && styles.addToCartDisabled]}
@@ -155,8 +173,8 @@ export default function BookDetailScreen() {
             testID="add-to-cart"
           >
             <ShoppingCart size={20} color={Colors.textLight} />
-            <Text style={styles.addToCartText}>
-              {book.stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
+            <Text style={styles.addToCartText} numberOfLines={1} adjustsFontSizeToFit>
+              {book.stock <= 0 ? 'Out of Stock' : `Add to Cart - ${formatKES(book.price * quantity)}`}
             </Text>
           </TouchableOpacity>
         </Animated.View>
@@ -324,11 +342,34 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
+    paddingTop: 16,
+    paddingHorizontal: 16,
     backgroundColor: Colors.surface,
     borderTopWidth: 1,
     borderTopColor: Colors.cardBorder,
-    paddingHorizontal: 24,
-    paddingTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  quantityContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceAlt,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+  },
+  qtyBtn: {
+    padding: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qtyText: {
+    fontSize: 16,
+    fontWeight: '600' as const,
+    color: Colors.text,
+    minWidth: 24,
+    textAlign: 'center',
   },
   addToCartWrapper: {
     flex: 1,

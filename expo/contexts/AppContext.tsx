@@ -61,7 +61,7 @@ function getInventoryFromBooks(catalog: Book[]): InventoryRecord[] {
 }
 
 export const [AppProvider, useApp] = createContextHook(() => {
-  const { orders } = useAuth();
+  const { orders, updateOrderStatus } = useAuth();
   const [myBooks, setMyBooks] = useState<MyBook[]>([]);
   const [swapListings, setSwapListings] = useState<SwapListing[]>([]);
   const [swapRequests, setSwapRequests] = useState<SwapRequest[]>([]);
@@ -418,61 +418,43 @@ export const [AppProvider, useApp] = createContextHook(() => {
     });
   }, []);
 
-  // Automatically create shipments when customer orders change paymentStatus to 'paid'
-  useEffect(() => {
-    if (!orders || orders.length === 0) return;
-    const paidOrders = orders.filter(o => o.paymentStatus === 'paid');
-    paidOrders.forEach(order => {
-      createShipmentForOrder(order.id, order.items, order.shippingAddress || 'Nairobi City Center Club Hub');
-    });
-  }, [orders, createShipmentForOrder]);
+  const releaseOrderInventory = useCallback((orderId: string, updatedById: string, updatedByName: string) => {
+    const order = orders?.find(o => o.id === orderId);
+    if (!order) return;
 
-  // Automatically deduct stock when customer orders are placed (created)
-  useEffect(() => {
-    if (!orders || orders.length === 0 || catalog.length === 0) return;
-
-    const unprocessed = orders.filter(o => !processedOrders.includes(o.id));
-    if (unprocessed.length === 0) return;
-
+    // Deduct stock from catalog
     setCatalog(prevCatalog => {
       const nextCatalog = prevCatalog.map(book => {
-        let totalDeduction = 0;
-        unprocessed.forEach(order => {
-          order.items.forEach(item => {
-            if (item.bookId === book.id) {
-              totalDeduction += item.quantity;
-            }
-          });
+        let deduction = 0;
+        order.items.forEach(item => {
+          if (item.bookId === book.id) {
+            deduction += item.quantity;
+          }
         });
-        return totalDeduction > 0 ? { ...book, stock: Math.max(0, book.stock - totalDeduction) } : book;
+        return deduction > 0 ? { ...book, stock: Math.max(0, book.stock - deduction) } : book;
       });
       AsyncStorage.setItem(STORAGE_CATALOG, JSON.stringify(nextCatalog));
       return nextCatalog;
     });
 
+    // Deduct stock from inventory
     setInventory(prevInventory => {
       const nextInventory = prevInventory.map(inv => {
-        let totalDeduction = 0;
-        let lastOrderUser = 'System';
-        let lastOrderUserId = 'system';
-        unprocessed.forEach(order => {
-          order.items.forEach(item => {
-            if (item.bookId === inv.bookId) {
-              totalDeduction += item.quantity;
-              lastOrderUser = order.userName;
-              lastOrderUserId = order.userId;
-            }
-          });
+        let deduction = 0;
+        order.items.forEach(item => {
+          if (item.bookId === inv.bookId) {
+            deduction += item.quantity;
+          }
         });
-        if (totalDeduction > 0) {
-          const nextStock = Math.max(0, inv.currentStock - totalDeduction);
+        if (deduction > 0) {
+          const nextStock = Math.max(0, inv.currentStock - deduction);
           const status = nextStock === 0 ? 'out-of-stock' as const : nextStock <= inv.minStock ? 'low-stock' as const : 'in-stock' as const;
           return {
             ...inv,
             currentStock: nextStock,
             lastUpdated: new Date().toISOString(),
-            updatedById: lastOrderUserId,
-            updatedByName: lastOrderUser,
+            updatedById,
+            updatedByName,
             status,
           };
         }
@@ -482,11 +464,12 @@ export const [AppProvider, useApp] = createContextHook(() => {
       return nextInventory;
     });
 
-    const nextProcessed = [...processedOrders, ...unprocessed.map(o => o.id)];
-    setProcessedOrders(nextProcessed);
-    AsyncStorage.setItem(STORAGE_PROCESSED_ORDERS, JSON.stringify(nextProcessed));
+    // Create shipment
+    createShipmentForOrder(order.id, order.items, order.shippingAddress || 'Nairobi City Center Club Hub');
 
-  }, [orders, processedOrders, catalog.length]);
+    // Update order status to confirmed
+    updateOrderStatus(order.id, 'confirmed');
+  }, [orders, createShipmentForOrder, updateOrderStatus]);
 
   // ── Transactions ─────────────────────────────────────────
   const addTransaction = useCallback((txn: FinancialTransaction) => {
@@ -517,6 +500,148 @@ export const [AppProvider, useApp] = createContextHook(() => {
   const updateSupplierOrderStatus = useCallback((orderId: string, status: SupplierOrder['status']) => {
     setSupplierOrders(prev => {
       const updated = prev.map(o => o.id === orderId ? { ...o, status } : o);
+      AsyncStorage.setItem(STORAGE_SUPPLIER_ORDERS, JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  /** Supplier accepts the order and sets (or adjusts) the agreed unit cost */
+  const acceptSupplierOrder = useCallback((orderId: string, acceptedUnitCost: number) => {
+    setSupplierOrders(prev => {
+      const updated = prev.map(o => {
+        if (o.id !== orderId) return o;
+        return {
+          ...o,
+          status: 'accepted' as const,
+          unitCost: acceptedUnitCost,
+          totalCost: acceptedUnitCost * o.quantity,
+          supplierAccepted: true,
+        };
+      });
+      AsyncStorage.setItem(STORAGE_SUPPLIER_ORDERS, JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  /** Inventory manager confirms the price the supplier agreed to, moving to price-confirmed */
+  const confirmSupplierOrderPrice = useCallback((orderId: string) => {
+    setSupplierOrders(prev => {
+      const updated = prev.map(o => {
+        if (o.id !== orderId) return o;
+        return { ...o, status: 'price-confirmed' as const, managerConfirmed: true };
+      });
+      AsyncStorage.setItem(STORAGE_SUPPLIER_ORDERS, JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  /**
+   * Inventory manager marks the order as received.
+   * - Sets status to 'received'
+   * - Adds received quantity to catalog stock and inventory record
+   * - Creates a pending 'supplier-payment' transaction for Finance
+   */
+  const markSupplierOrderReceived = useCallback(
+    (orderId: string, updatedById: string, updatedByName: string) => {
+      setSupplierOrders(prev => {
+        const order = prev.find(o => o.id === orderId);
+        if (!order) return prev;
+
+        // Bump catalog stock
+        setCatalog(prevCatalog => {
+          const nextCatalog = prevCatalog.map(book => {
+            if (book.id !== order.bookId) return book;
+            return { ...book, stock: book.stock + order.quantity };
+          });
+          AsyncStorage.setItem(STORAGE_CATALOG, JSON.stringify(nextCatalog));
+          return nextCatalog;
+        });
+
+        // Bump inventory stock
+        setInventory(prevInventory => {
+          const nextInventory = prevInventory.map(inv => {
+            if (inv.bookId !== order.bookId) return inv;
+            const nextStock = inv.currentStock + order.quantity;
+            const status =
+              nextStock === 0
+                ? ('out-of-stock' as const)
+                : nextStock <= inv.minStock
+                ? ('low-stock' as const)
+                : ('in-stock' as const);
+            return {
+              ...inv,
+              currentStock: nextStock,
+              lastUpdated: new Date().toISOString(),
+              updatedById,
+              updatedByName,
+              status,
+            };
+          });
+          AsyncStorage.setItem(STORAGE_INVENTORY, JSON.stringify(nextInventory));
+          return nextInventory;
+        });
+
+        // Create a pending supplier-payment transaction for Finance
+        const txnId = `txn-sup-${orderId}-${Date.now()}`;
+        const newTxn: import('@/types').FinancialTransaction = {
+          id: txnId,
+          type: 'supplier-payment',
+          category: 'inventory-purchase',
+          description: `Supplier Payment — ${order.bookTitle} (${order.quantity} units) from ${order.supplierName}`,
+          amount: order.totalCost,
+          date: new Date().toISOString(),
+          supplierId: order.supplierId,
+          status: 'pending',
+        };
+        setTransactions(prevTxn => {
+          const nextTxn = [newTxn, ...prevTxn];
+          AsyncStorage.setItem(STORAGE_TRANSACTIONS, JSON.stringify(nextTxn));
+          return nextTxn;
+        });
+
+        // Update order status and link the transaction
+        const updated = prev.map(o => {
+          if (o.id !== orderId) return o;
+          return {
+            ...o,
+            status: 'received' as const,
+            receivedAt: new Date().toISOString(),
+            paymentTransactionId: txnId,
+          };
+        });
+        AsyncStorage.setItem(STORAGE_SUPPLIER_ORDERS, JSON.stringify(updated));
+        return updated;
+      });
+    },
+    []
+  );
+
+  /**
+   * Called by Finance after paying the supplier.
+   * Moves order to 'payment-pending' so the supplier can confirm receipt.
+   */
+  const markSupplierPaymentPending = useCallback((orderId: string, txnId: string) => {
+    setSupplierOrders(prev => {
+      const updated = prev.map(o => {
+        if (o.id !== orderId) return o;
+        return { ...o, status: 'payment-pending' as const, paymentTransactionId: txnId };
+      });
+      AsyncStorage.setItem(STORAGE_SUPPLIER_ORDERS, JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  /** Supplier confirms they have received the payment */
+  const markSupplierPaymentConfirmed = useCallback((orderId: string) => {
+    setSupplierOrders(prev => {
+      const updated = prev.map(o => {
+        if (o.id !== orderId) return o;
+        return {
+          ...o,
+          status: 'payment-confirmed' as const,
+          paymentConfirmedAt: new Date().toISOString(),
+        };
+      });
       AsyncStorage.setItem(STORAGE_SUPPLIER_ORDERS, JSON.stringify(updated));
       return updated;
     });
@@ -661,10 +786,16 @@ export const [AppProvider, useApp] = createContextHook(() => {
     updateShipmentStatus,
     assignShipmentDriver,
     createShipmentForOrder,
+    releaseOrderInventory,
     addTransaction,
     updateTransactionStatus,
     addSupplierOrder,
     updateSupplierOrderStatus,
+    acceptSupplierOrder,
+    confirmSupplierOrderPrice,
+    markSupplierOrderReceived,
+    markSupplierPaymentPending,
+    markSupplierPaymentConfirmed,
     updateInventoryStock,
     addBookToCatalog,
     updateBookInCatalog,

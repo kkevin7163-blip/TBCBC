@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import {
-  TrendingUp, TrendingDown, DollarSign, FileText,
+  TrendingUp, TrendingDown, DollarSign,
   ShoppingBag, Receipt, ArrowDownRight, ArrowUpRight, Printer, ClipboardList,
 } from 'lucide-react-native';
 import Colors from '@/constants/colors';

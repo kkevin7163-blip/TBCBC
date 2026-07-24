@@ -72,7 +72,10 @@ export default function ShopScreen() {
   const { cartCount } = useAuth();
 
   const filteredBooks = useCallback(() => {
-    let result = selectedGenre === 'All' ? catalog : catalog.filter(b => b.genre === selectedGenre);
+    let result = catalog.filter(b => !b.isBorrowable);
+    if (selectedGenre !== 'All') {
+      result = result.filter(b => b.genre === selectedGenre);
+    }
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       result = result.filter(
@@ -329,6 +332,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    flexShrink: 1,
   },
   ratingText: {
     fontSize: 12,
@@ -344,6 +348,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700' as const,
     color: Colors.primary,
+    flexShrink: 0,
   },
   emptyState: {
     alignItems: 'center',

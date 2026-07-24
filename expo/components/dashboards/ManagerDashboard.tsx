@@ -3,8 +3,8 @@ import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-nati
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import {
-  Calendar, MapPin, Truck, Package, Clock, CheckCircle,
-  Users, ChevronRight, Plus, FileText, ArrowLeftRight,
+  Calendar, MapPin, Truck, Package, CheckCircle,
+  Plus, FileText, ArrowLeftRight,
 } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';

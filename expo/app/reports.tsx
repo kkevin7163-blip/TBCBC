@@ -13,15 +13,15 @@ import * as Sharing from 'expo-sharing';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
 import { useApp } from '@/contexts/AppContext';
-import { defaultUsers } from '@/mocks/users';
+
 import { books } from '@/mocks/books';
 import { hasPermission } from '@/config/roles';
 import { formatKES } from '@/utils/currency';
 
 export default function ReportsScreen() {
   const insets = useSafeAreaInsets();
-  const { user, orders } = useAuth();
-  const { events, shipments, transactions, inventory, supplierOrders, swapListings, announcements } = useApp();
+  const { user, orders, allUsers } = useAuth();
+  const { events, shipments, transactions, inventory, supplierOrders } = useApp();
 
   const revenue = transactions.filter(t => t.type === 'revenue').reduce((s, t) => s + t.amount, 0);
   const expenses = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
@@ -33,7 +33,9 @@ export default function ReportsScreen() {
       title: 'User Summary Report',
       icon: <Users size={22} color="#1B4332" />,
       color: '#1B4332',
-      summary: `${defaultUsers.length} users\n${defaultUsers.filter(u => u.role === 'customer').length} members, ${defaultUsers.filter(u => u.role !== 'customer').length} staff`,
+      summary: user?.role === 'admin'
+        ? `${allUsers.filter(u => u.role !== 'customer').length} staff/system users`
+        : `${allUsers.length} users\n${allUsers.filter(u => u.role === 'customer').length} members, ${allUsers.filter(u => u.role !== 'customer').length} staff`,
       canView: hasPermission(user?.role, 'view-users'),
     },
     {
@@ -88,34 +90,111 @@ export default function ReportsScreen() {
   ];
 
   const handlePrint = async (report: typeof reports[0]) => {
+    let detailedContent = report.summary;
+    
+    // Generate detailed content based on report type
+    if (report.title === 'Book Catalog Report') {
+      const bookDetails = books.map(b => 
+        `• ${b.title} by ${b.author}\n  Price: ${formatKES(b.price)} | Stock: ${b.stock} | ${b.isFeatured ? '⭐ Featured' : ''} ${b.isBookOfMonth ? '🏆 Book of Month' : ''}`
+      ).join('\n\n');
+      detailedContent = `${report.summary}\n\nBOOK DETAILS:\n\n${bookDetails}`;
+    } else if (report.title === 'Supplier Orders Report') {
+      const orderDetails = supplierOrders.map(o => 
+        `• Order #${o.id.slice(-6)}\n  Supplier: ${o.supplierName}\n  Book: ${o.bookTitle}\n  Quantity: ${o.quantity}\n  Total: ${formatKES(o.totalCost)}\n  Status: ${o.status}`
+      ).join('\n\n');
+      detailedContent = `${report.summary}\n\nSUPPLIER ORDER DETAILS:\n\n${orderDetails}`;
+    } else if (report.title === 'Inventory Status Report') {
+      const inventoryDetails = inventory.map(i => 
+        `• ${i.bookTitle}\n  Current Stock: ${i.currentStock}\n  Min Stock: ${i.minStock}\n  Status: ${i.status}\n  Location: ${i.location || 'N/A'}`
+      ).join('\n\n');
+      detailedContent = `${report.summary}\n\nINVENTORY DETAILS:\n\n${inventoryDetails}`;
+    } else if (report.title === 'User Summary Report') {
+      const listToUse = user?.role === 'admin'
+        ? allUsers.filter(u => u.role !== 'customer')
+        : allUsers;
+      const userDetails = listToUse.map(u => 
+        `• ${u.name} (${u.email})\n  Role: ${u.role}\n  Status: ${u.isSuspended ? '⛔ Suspended' : '✅ Active'}`
+      ).join('\n\n');
+      detailedContent = `${report.summary}\n\nUSER DETAILS:\n\n${userDetails}`;
+    } else if (report.title === 'Orders Report') {
+      const orderDetails = orders.map(o => 
+        `• Order #${o.id.slice(-6)}\n  Customer: ${o.userName}\n  Total: ${formatKES(o.total)}\n  Items: ${o.items.length}\n  Status: ${o.status}\n  Payment: ${o.paymentStatus}`
+      ).join('\n\n');
+      detailedContent = `${report.summary}\n\nORDER DETAILS:\n\n${orderDetails}`;
+    } else if (report.title === 'Shipment Tracking Report') {
+      const shipmentDetails = shipments.map(s => 
+        `• Shipment #${s.id.slice(-6)}\n  Destination: ${s.destination}\n  Status: ${s.status}\n  ETA: ${s.estimatedDelivery || 'N/A'}\n  Carrier: ${s.carrier}`
+      ).join('\n\n');
+      detailedContent = `${report.summary}\n\nSHIPMENT DETAILS:\n\n${shipmentDetails}`;
+    } else if (report.title === 'Events & Venues Report') {
+      const eventDetails = events.map(e => 
+        `• ${e.title}\n  Date: ${e.date}\n  Venue: ${e.venue}\n  Address: ${e.address}\n  Status: ${e.status}\n  Registered: ${e.registeredCount}`
+      ).join('\n\n');
+      detailedContent = `${report.summary}\n\nEVENT DETAILS:\n\n${eventDetails}`;
+    } else if (report.title === 'Financial Summary Report') {
+      const transactionDetails = transactions.map(t => 
+        `• ${t.type.toUpperCase()}: ${formatKES(t.amount)}\n  Description: ${t.description}\n  Date: ${t.date}`
+      ).join('\n\n');
+      detailedContent = `${report.summary}\n\nTRANSACTION DETAILS:\n\n${transactionDetails}`;
+    }
+
     const html = `
       <!DOCTYPE html><html><head><meta charset="utf-8">
       <style>
-        body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
-        h1 { font-size: 22px; color: ${report.color}; margin-bottom: 8px; }
-        .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
-        pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
-        .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+        @media print {
+          body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
+          h1 { font-size: 22px; color: ${report.color}; margin-bottom: 8px; }
+          .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
+          pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
+          .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+          @page { margin: 20mm; }
+        }
+        @media screen {
+          body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
+          h1 { font-size: 22px; color: ${report.color}; margin-bottom: 8px; }
+          .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
+          pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
+          .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+        }
       </style></head><body>
       <h1>${report.title}</h1>
       <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
-      <pre>${report.summary}</pre>
+      <pre>${detailedContent}</pre>
       <div class="footer">TBC Bookclub &mdash; Internal Report</div>
       </body></html>
     `;
     try {
-      const { uri } = await Print.printToFileAsync({ html });
       if (Platform.OS === 'web') {
-        await Print.printAsync({ html });
-        Alert.alert('✅ Downloaded', `${report.title} has been downloaded.`);
-      } else if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: report.title, UTI: 'com.adobe.pdf' });
-        Alert.alert('✅ Downloaded', `${report.title} has been saved to your device.`);
+        try {
+          await Print.printAsync({ html });
+          Alert.alert('✅ Generated', `${report.title} was generated and sent to the print dialog.`);
+          return;
+        } catch (_e) {
+          Alert.alert('Error', 'Could not generate report. Please try again.');
+          return;
+        }
       } else {
-        Alert.alert('✅ Saved', `Report saved to: ${uri}`);
+        let uri: string | undefined;
+        try {
+          uri = (await Print.printToFileAsync({ html })).uri;
+        } catch (_firstErr) {
+          try {
+            // Retry once for intermittent failures
+            uri = (await Print.printToFileAsync({ html })).uri;
+          } catch (secondErr) {
+            console.log('printToFileAsync failed twice for report:', secondErr);
+            throw secondErr;
+          }
+        }
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: report.title, UTI: 'com.adobe.pdf' });
+        } else {
+          Alert.alert('✅ Saved', `Report saved to: ${uri}`);
+        }
       }
-    } catch {
-      Alert.alert('Error', 'Could not generate report. Please try again.');
+    } catch (e: any) {
+      const msg = e?.message ? ` (${e.message})` : '';
+      Alert.alert('Error', `Could not generate report. Please try again.${msg}`);
     }
   };
 

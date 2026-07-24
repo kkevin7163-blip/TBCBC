@@ -97,16 +97,6 @@ export const defaultUsers: User[] = [
     booksPurchased: 1,
     department: 'Logistics',
   },
-  {
-    id: 'driver-2',
-    name: 'Alice Wheeler',
-    email: 'alice@tbc.com',
-    role: 'driver',
-    joinedDate: '2025-05-20T00:00:00.000Z',
-    booksRead: 1,
-    booksPurchased: 0,
-    department: 'Logistics',
-  },
 ];
 
 export const DEFAULT_PASSWORD = 'password123';

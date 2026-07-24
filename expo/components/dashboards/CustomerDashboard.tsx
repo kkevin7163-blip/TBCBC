@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,6 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { BookOpen, Star, ChevronRight, Sparkles, Crown, ShoppingBag, ClipboardList } from 'lucide-react-native';
 import Colors from '@/constants/colors';
-import { getFeaturedBooks, getNewArrivals, getBookOfMonth } from '@/mocks/books';
 import { Book } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
 import { useApp } from '@/contexts/AppContext';
@@ -64,10 +63,10 @@ function BookCard({ book, size = 'medium' }: { book: Book; size?: 'medium' | 'sm
 
 export default function CustomerDashboard() {
   const { user, purchasedBookIds } = useAuth();
-  const { announcements } = useApp();
-  const featured = getFeaturedBooks();
-  const newArrivals = getNewArrivals();
-  const bookOfMonth = getBookOfMonth();
+  const { announcements, catalog } = useApp();
+  const featured = catalog.filter(b => b.isFeatured && !b.isBorrowable);
+  const newArrivals = catalog.filter(b => b.isNewArrival && !b.isBorrowable);
+  const bookOfMonth = catalog.find(b => b.isBookOfMonth && !b.isBorrowable);
   const latestAnnouncement = announcements[0];
 
   return (
@@ -401,5 +400,6 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     fontWeight: '600' as const,
     marginLeft: 'auto',
+    flexShrink: 0,
   },
 });

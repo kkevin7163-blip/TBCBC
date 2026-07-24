@@ -7,13 +7,12 @@ import {
   StyleSheet,
   ActivityIndicator,
   Platform,
-  Share,
   Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Printer, CheckCircle, Share2, ShoppingBag } from 'lucide-react-native';
+import { ArrowLeft, Printer, CheckCircle, Share2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -39,22 +38,49 @@ export default function ReceiptScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
       const html = buildReceiptHtml(order, user);
-      const { uri } = await Print.printToFileAsync({ html });
+      let uri: string | undefined;
+      try {
+        uri = (await Print.printToFileAsync({ html })).uri;
+      } catch (_firstErr) {
+        try {
+          uri = (await Print.printToFileAsync({ html })).uri;
+        } catch (secondErr) {
+          console.log('printToFileAsync failed twice for receipt:', secondErr);
+          throw secondErr;
+        }
+      }
+      // Treat file generation success as primary success
       if (Platform.OS === 'web') {
-        await Print.printAsync({ html });
-        Alert.alert('✅ Receipt Downloaded', 'Your receipt has been downloaded successfully to your device.');
+        try {
+          if (typeof window !== 'undefined') {
+            const w = window.open('', '_blank');
+            if (!w) throw new Error('Unable to open print window');
+            w.document.open();
+            w.document.write(html);
+            w.document.close();
+            setTimeout(() => {
+              try { w.focus(); w.print(); w.close(); } catch (_) { /* ignore */ }
+            }, 250);
+            Alert.alert('✅ Generated', 'Your receipt was generated and sent to the print dialog.');
+          } else {
+            await Print.printAsync({ html });
+            Alert.alert('✅ Receipt Downloaded', 'Your receipt has been downloaded successfully to your device.');
+          }
+        } catch (_e) {
+          Alert.alert('✅ Generated', 'Your receipt was generated successfully. If it did not download automatically, please try again.');
+        }
       } else if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, {
           mimeType: 'application/pdf',
           dialogTitle: 'TBC Bookclub Receipt',
           UTI: 'com.adobe.pdf',
         });
-        Alert.alert('✅ Receipt Downloaded', 'Your receipt has been saved successfully to your device.');
       } else {
         Alert.alert('✅ Receipt Saved', `Your receipt has been saved to: ${uri}`);
       }
-    } catch (e) {
-      Alert.alert('Download Failed', 'Could not download receipt. Please try again.');
+    } catch (e: any) {
+      const msg = e?.message ? ` (${e.message})` : '';
+      Alert.alert('Download Failed', `Could not download receipt. Please try again.${msg}`);
     } finally {
       setIsPrinting(false);
     }
@@ -65,15 +91,31 @@ export default function ReceiptScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
       const html = buildReceiptHtml(order, user);
-      const { uri } = await Print.printToFileAsync({ html });
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'application/pdf',
-          dialogTitle: 'TBC Bookclub Receipt',
-          UTI: 'com.adobe.pdf',
-        });
+      let uri: string | undefined;
+      try {
+        uri = (await Print.printToFileAsync({ html })).uri;
+      } catch (_firstErr) {
+        try {
+          uri = (await Print.printToFileAsync({ html })).uri;
+        } catch (secondErr) {
+          console.log('printToFileAsync failed twice for receipt share:', secondErr);
+          throw secondErr;
+        }
       }
-    } catch (e) {
+      if (await Sharing.isAvailableAsync()) {
+        try {
+          await Sharing.shareAsync(uri, {
+            mimeType: 'application/pdf',
+            dialogTitle: 'TBC Bookclub Receipt',
+            UTI: 'com.adobe.pdf',
+          });
+        } catch (_e) {
+          Alert.alert('Could not share', 'The receipt was generated but could not be shared.');
+        }
+      } else {
+        Alert.alert('Generated', `Receipt saved to: ${uri}`);
+      }
+    } catch (_e) {
       Alert.alert('Could not share', 'Please try again.');
     }
   }, [order, user]);
@@ -91,6 +133,27 @@ export default function ReceiptScreen() {
         </View>
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>Receipt not found</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (order.paymentStatus !== 'paid') {
+    return (
+      <View style={styles.container}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <ArrowLeft size={22} color={Colors.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Receipt</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={styles.emptyState}>
+          <Text style={[styles.emptyTitle, { fontWeight: '700', color: '#C0392B', marginBottom: 8 }]}>Receipt Unavailable</Text>
+          <Text style={{ fontSize: 14, color: Colors.textSecondary, textAlign: 'center', paddingHorizontal: 40 }}>
+            Your receipt will be available here once the finance manager confirms your payment.
+          </Text>
         </View>
       </View>
     );

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, Modal, TextInput,
+  View, Text, FlatList, TouchableOpacity, StyleSheet, Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, BookOpen, CheckCircle, XCircle, Clock, RefreshCw, X, Plus, Trash2, Edit3, Save } from 'lucide-react-native';
+import { ArrowLeft, BookOpen, CheckCircle, XCircle, Clock, RefreshCw } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useApp } from '@/contexts/AppContext';
 import { useAuth } from '@/contexts/AuthContext';

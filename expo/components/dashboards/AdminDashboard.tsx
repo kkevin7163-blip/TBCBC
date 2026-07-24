@@ -1,10 +1,10 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, ScrollView, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import {
   Users, Megaphone, ClipboardList, Shield,
 } from 'lucide-react-native';
-import Colors from '@/constants/colors';
+
 import { useAuth } from '@/contexts/AuthContext';
 import { useApp } from '@/contexts/AppContext';
 import { RoleBanner, StatTile, ActionCard, DashboardSection } from '@/components/DashboardShared';

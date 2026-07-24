@@ -9,6 +9,7 @@ import {
   Platform,
   Animated,
   ScrollView,
+  Alert,
 } from 'react-native';
 import { router } from 'expo-router';
 import { BookOpen, Mail, Lock, User, ArrowRight } from 'lucide-react-native';
@@ -23,7 +24,7 @@ export default function SignupScreen() {
   const { signup, isSigningUp, signupError } = useAuth();
   const buttonScale = useRef(new Animated.Value(1)).current;
 
-  const handleSignup = () => {
+  const handleSignup = async () => {
     if (!name.trim()) {
       setLocalError('Please enter your name');
       return;
@@ -37,7 +38,15 @@ export default function SignupScreen() {
       return;
     }
     setLocalError('');
-    signup({ email: email.trim(), name: name.trim(), password: password.trim() });
+    try {
+      await signup({ email: email.trim(), name: name.trim(), password: password.trim() });
+      Alert.alert(
+        'Request Received',
+        'Your signup request has been submitted. An administrator must approve your account before you can sign in.'
+      );
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : 'Unable to create your account.');
+    }
   };
 
   const displayError = localError || signupError;
@@ -68,7 +77,7 @@ export default function SignupScreen() {
 
         <View style={styles.formContainer}>
           <Text style={styles.title}>Create Account</Text>
-          <Text style={styles.subtitle}>Join our community of readers</Text>
+          <Text style={styles.subtitle}>Your account will be reviewed by an admin before you can sign in.</Text>
 
           {displayError ? <Text style={styles.errorText}>{displayError}</Text> : null}
 

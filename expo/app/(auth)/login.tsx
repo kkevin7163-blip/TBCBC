@@ -9,6 +9,7 @@ import {
   Platform,
   Animated,
   ScrollView,
+  Alert,
 } from 'react-native';
 import { router } from 'expo-router';
 import { BookOpen, Mail, Lock, ArrowRight, ChevronDown } from 'lucide-react-native';
@@ -23,7 +24,7 @@ const demoAccounts = [
   { email: 'supplier@tbc.com', password: 'password123', label: 'Supplier' },
   { email: 'inventory@tbc.com', password: 'password123', label: 'Inventory Manager' },
   { email: 'driver@tbc.com', password: 'password123', label: 'Driver' },
-  { email: 'alice@tbc.com', password: 'password123', label: 'Driver (Alice)' },
+  { email: 'bob@tbc.com', password: 'password123', label: 'Supplier (Bob)' },
 ];
 
 export default function LoginScreen() {
@@ -31,7 +32,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState<string>('password123');
   const [localError, setLocalError] = useState<string>('');
   const [showAccounts, setShowAccounts] = useState<boolean>(false);
-  const { login, isLoggingIn, loginError } = useAuth();
+  const { login, isLoggingIn, loginError, resetPassword } = useAuth();
   const buttonScale = useRef(new Animated.Value(1)).current;
 
   const handleLogin = () => {
@@ -65,20 +66,40 @@ export default function LoginScreen() {
 
   const handleForgotPassword = () => {
     Alert.prompt(
-      'Forgot Password',
-      'Enter your email address and we\'ll send you a reset link.',
+      'Reset Password',
+      'Enter your email address.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Send Reset Link',
-          onPress: (enteredEmail) => {
+          text: 'Next',
+          onPress: (enteredEmail: string | undefined) => {
             if (!enteredEmail?.trim()) {
               Alert.alert('Error', 'Please enter a valid email address.');
               return;
             }
-            Alert.alert(
-              'Reset Link Sent',
-              `If ${enteredEmail.trim()} is registered, a password reset link has been sent to your inbox.`
+            Alert.prompt(
+              'Reset Password',
+              'Enter a new password (minimum 6 characters).',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Save Password',
+                  onPress: async (newPassword: string | undefined) => {
+                    if (!newPassword?.trim() || newPassword.trim().length < 6) {
+                      Alert.alert('Error', 'Password must be at least 6 characters.');
+                      return;
+                    }
+                    try {
+                      await resetPassword(enteredEmail.trim(), newPassword.trim());
+                      Alert.alert('Success', 'Your password has been updated. You can now use your new password to sign in.');
+                    } catch (error) {
+                      Alert.alert('Error', error instanceof Error ? error.message : 'Unable to update password.');
+                    }
+                  },
+                },
+              ],
+              'secure-text' ,
+              ''
             );
           },
         },

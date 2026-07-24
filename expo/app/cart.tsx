@@ -15,14 +15,14 @@ import {
 import { Image } from 'expo-image';
 import { Stack, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Trash2, ShoppingBag, ArrowLeft, MapPin, X } from 'lucide-react-native';
+import { Trash2, ShoppingBag, ArrowLeft, MapPin, X, Plus, Minus } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
 import { CartItem } from '@/types';
 import { formatKES } from '@/utils/currency';
 
-function CartItemRow({ item, onRemove }: { item: CartItem; onRemove: () => void }) {
+function CartItemRow({ item, onRemove, onUpdateQty }: { item: CartItem; onRemove: () => void; onUpdateQty: (delta: number) => void }) {
   return (
     <View style={styles.cartItem}>
       <Image
@@ -35,7 +35,24 @@ function CartItemRow({ item, onRemove }: { item: CartItem; onRemove: () => void 
         <Text style={styles.cartAuthor}>{item.book.author}</Text>
         <View style={styles.cartBottom}>
           <Text style={styles.cartPrice}>{formatKES(item.book.price * item.quantity)}</Text>
-          <Text style={styles.cartQty}>Qty: {item.quantity}</Text>
+          
+          <View style={styles.qtyControls}>
+            <TouchableOpacity 
+              style={styles.qtyControlBtn}
+              onPress={() => onUpdateQty(-1)}
+              disabled={item.quantity <= 1}
+            >
+              <Minus size={14} color={item.quantity <= 1 ? Colors.textMuted : Colors.text} />
+            </TouchableOpacity>
+            <Text style={styles.qtyControlText}>{item.quantity}</Text>
+            <TouchableOpacity 
+              style={styles.qtyControlBtn}
+              onPress={() => onUpdateQty(1)}
+              disabled={item.quantity >= item.book.stock}
+            >
+              <Plus size={14} color={item.quantity >= item.book.stock ? Colors.textMuted : Colors.text} />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
       <TouchableOpacity style={styles.removeButton} onPress={onRemove}>
@@ -47,10 +64,12 @@ function CartItemRow({ item, onRemove }: { item: CartItem; onRemove: () => void 
 
 export default function CartScreen() {
   const insets = useSafeAreaInsets();
-  const { cart, cartTotal, removeFromCart, purchaseBooks } = useAuth();
+  const { cart, cartTotal, removeFromCart, updateCartQuantity, purchaseBooks } = useAuth();
   const buttonScale = useRef(new Animated.Value(1)).current;
   const [showAddressModal, setShowAddressModal] = useState(false);
-  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [county, setCounty] = useState('');
+  const [town, setTown] = useState('');
+  const [street, setStreet] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
   const openAddressModal = () => {
@@ -59,24 +78,25 @@ export default function CartScreen() {
   };
 
   const handleConfirmCheckout = async () => {
-    if (!deliveryAddress.trim()) {
-      Alert.alert('Address Required', 'Please enter a delivery address to continue.');
+    if (!county.trim() || !town.trim() || !street.trim()) {
+      Alert.alert('Details Required', 'Please enter your County, Town, and Street of delivery to continue.');
       return;
     }
     setIsProcessing(true);
     setShowAddressModal(false);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const orderId = await purchaseBooks(deliveryAddress.trim());
+    const combinedAddress = `${street.trim()}, ${town.trim()}, ${county.trim()} County`;
+    const orderId = await purchaseBooks(combinedAddress);
     setIsProcessing(false);
     if (!orderId) return;
     Alert.alert(
-      'Payment Successful! 🎉',
-      'Your books have been ordered. Would you like to view your receipt?',
+      'Order Placed Successfully! 🎉',
+      'Your order has been placed as unpaid. Please go to "My Orders" to make the payment.',
       [
         { text: 'Later', onPress: () => router.back() },
         {
-          text: 'View Receipt',
-          onPress: () => router.replace(`/receipt?orderId=${orderId}`),
+          text: 'Go to Orders',
+          onPress: () => router.replace('/orders'),
         },
       ]
     );
@@ -127,6 +147,7 @@ export default function CartScreen() {
                 key={item.book.id}
                 item={item}
                 onRemove={() => handleRemove(item.book.id)}
+                onUpdateQty={(delta) => updateCartQuantity(item.book.id, delta)}
               />
             ))}
           </ScrollView>
@@ -166,21 +187,36 @@ export default function CartScreen() {
                 <X size={22} color={Colors.text} />
               </TouchableOpacity>
             </View>
-            <Text style={styles.modalSubtitle}>Enter where you'd like your books delivered</Text>
+            <Text style={styles.modalSubtitle}>Enter where you&apos;d like your books delivered</Text>
             <TextInput
               style={styles.addressInput}
-              placeholder="e.g. 12 Kenyatta Avenue, Nairobi, CBD"
+              placeholder="County (e.g. Nairobi)"
               placeholderTextColor={Colors.textMuted}
-              value={deliveryAddress}
-              onChangeText={setDeliveryAddress}
-              multiline
-              numberOfLines={3}
-              textAlignVertical="top"
+              value={county}
+              onChangeText={setCounty}
+            />
+            <TextInput
+              style={styles.addressInput}
+              placeholder="Town (e.g. Westlands)"
+              placeholderTextColor={Colors.textMuted}
+              value={town}
+              onChangeText={setTown}
+            />
+            <TextInput
+              style={styles.addressInput}
+              placeholder="Street / Delivery details (e.g. 12 Kenyatta Ave)"
+              placeholderTextColor={Colors.textMuted}
+              value={street}
+              onChangeText={setStreet}
             />
             <TouchableOpacity
-              style={[styles.confirmBtn, !deliveryAddress.trim() && styles.confirmBtnDisabled]}
+              style={[
+                styles.confirmBtn,
+                (!county.trim() || !town.trim() || !street.trim()) && styles.confirmBtnDisabled
+              ]}
               onPress={handleConfirmCheckout}
               activeOpacity={0.85}
+              disabled={!county.trim() || !town.trim() || !street.trim()}
             >
               <Text style={styles.confirmBtnText}>Confirm Order</Text>
             </TouchableOpacity>
@@ -247,6 +283,24 @@ const styles = StyleSheet.create({
   cartQty: {
     fontSize: 12,
     color: Colors.textMuted,
+  },
+  qtyControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.background,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+  },
+  qtyControlBtn: {
+    padding: 6,
+  },
+  qtyControlText: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: Colors.text,
+    minWidth: 18,
+    textAlign: 'center',
   },
   removeButton: {
     justifyContent: 'center',
@@ -363,8 +417,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     fontSize: 15,
     color: Colors.text,
-    minHeight: 90,
-    marginBottom: 20,
+    marginBottom: 12,
   },
   confirmBtn: {
     backgroundColor: Colors.primary,

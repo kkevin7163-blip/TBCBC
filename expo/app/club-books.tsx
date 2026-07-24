@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, Modal, TextInput,
+  View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, Modal,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
@@ -99,7 +99,7 @@ export default function ClubBooksScreen() {
           <View style={styles.emptyState}>
             <BookOpen size={50} color={Colors.border} />
             <Text style={styles.emptyTitle}>No books available yet</Text>
-            <Text style={styles.emptySubtext}>The inventory manager hasn't added any borrowable books.</Text>
+            <Text style={styles.emptySubtext}>{"The inventory manager hasn't added any borrowable books."}</Text>
           </View>
         }
         renderItem={({ item }) => {
@@ -149,7 +149,7 @@ export default function ClubBooksScreen() {
                   </View>
                 </View>
                 <Text style={styles.modalBody}>
-                  Your request will be sent to the inventory manager for approval. You'll be notified once approved.
+                  {"Your request will be sent to the inventory manager for approval. You'll be notified once approved."}
                 </Text>
                 <View style={styles.modalActions}>
                   <TouchableOpacity style={styles.cancelBtn} onPress={() => setSelectedBook(null)}>
@@ -185,13 +185,24 @@ const styles = StyleSheet.create({
   },
   bannerText: { flex: 1, fontSize: 13, color: Colors.text, lineHeight: 19 },
   listContent: { padding: 16, paddingTop: 10 },
-  row: { gap: 12 },
+  row: { justifyContent: 'space-between' },
   bookCard: {
-    flex: 1, backgroundColor: Colors.surface, borderRadius: 14,
-    padding: 12, borderWidth: 1, borderColor: Colors.cardBorder,
-    marginBottom: 12, alignItems: 'center',
+    flex: 1,
+    maxWidth: '48%',
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    marginBottom: 12,
+    alignItems: 'center',
   },
-  bookCover: { width: '100%', height: 140, borderRadius: 10, marginBottom: 8 },
+  bookCover: {
+    height: 160,
+    aspectRatio: 2/3,
+    borderRadius: 10,
+    marginBottom: 8,
+  },
   bookTitle: { fontSize: 13, fontWeight: '600' as const, color: Colors.text, textAlign: 'center', marginBottom: 2 },
   bookAuthor: { fontSize: 11, color: Colors.textMuted, textAlign: 'center', marginBottom: 8 },
   statusBadge: {

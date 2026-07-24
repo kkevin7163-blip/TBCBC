@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Plus, Trash2, Edit3, Save, X, BookMarked } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useApp } from '@/contexts/AppContext';
-import { useAuth } from '@/contexts/AuthContext';
+
 import { Book } from '@/types';
 import { formatKES } from '@/utils/currency';
 
@@ -32,7 +32,6 @@ const BLANK_BOOK: Partial<Book> = {
 
 export default function ManageCatalogScreen() {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
   const { catalog, addBookToCatalog, updateBookInCatalog, removeBookFromCatalog } = useApp();
   const [editingBook, setEditingBook] = useState<Partial<Book> | null>(null);
   const [isNew, setIsNew] = useState(false);

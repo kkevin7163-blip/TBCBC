@@ -36,8 +36,7 @@ import {
 } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
-import { ROLE_CONFIGS } from '@/config/roles';
-import { hasPermission } from '@/config/roles';
+import { ROLE_CONFIGS, hasPermission } from '@/config/roles';
 
 function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (

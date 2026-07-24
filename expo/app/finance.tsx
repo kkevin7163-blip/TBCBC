@@ -1,19 +1,20 @@
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Platform,
+  Modal, TextInput,
 } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowLeft, TrendingUp, TrendingDown, Download,
-  ShoppingBag, Receipt, CheckCircle, Clock, AlertTriangle, Package, DollarSign, ClipboardList, Truck,
+  ShoppingBag, Receipt, CheckCircle, Clock, AlertTriangle, Package, DollarSign, ClipboardList, Truck, X,
 } from 'lucide-react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
 import { useApp } from '@/contexts/AppContext';
-import { FinancialTransaction, Order, OrderStatus } from '@/types';
+import { FinancialTransaction, Order, OrderStatus, SupplierOrder } from '@/types';
 import { hasPermission } from '@/config/roles';
 import { formatKES, formatKESDecimal } from '@/utils/currency';
 
@@ -28,9 +29,14 @@ const statusIcons: Record<OrderStatus, React.ReactNode> = {
 
 export default function FinanceScreen() {
   const insets = useSafeAreaInsets();
-  const { user, orders, updatePaymentStatus, updateOrderStatus } = useAuth();
-  const { transactions, updateTransactionStatus } = useApp();
+  const { user, orders, updatePaymentStatus, updateOrderStatus, resolveDispute, rejectOrderPayment } = useAuth();
+  const {
+    transactions, updateTransactionStatus, addTransaction,
+    supplierOrders, markSupplierPaymentPending,
+  } = useApp();
   const [tab, setTab] = useState<'transactions' | 'payments' | 'orders' | 'suppliers' | 'disputes'>('transactions');
+  const [rejectingOrder, setRejectingOrder] = useState<Order | null>(null);
+  const [rejectionReason, setRejectionReason] = useState('');
   const canManage = hasPermission(user?.role, 'manage-finance');
 
   // Guard — only finance role can view this
@@ -49,24 +55,42 @@ export default function FinanceScreen() {
     );
   }
 
-  const revenue = transactions.filter(t => t.type === 'revenue').reduce((s, t) => s + t.amount, 0);
+  const revenue = transactions.filter(t => t.type === 'revenue' && t.status === 'completed').reduce((s, t) => s + t.amount, 0);
   const expenses = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
   const refunds = transactions.filter(t => t.type === 'refund').reduce((s, t) => s + t.amount, 0);
   const netProfit = revenue - expenses - refunds;
-  const unpaidOrders = orders.filter(o => o.paymentStatus === 'unpaid');
+  const pendingConfirmationPayments = orders.filter(o => o.paymentStatus === 'pending-confirmation');
+  // Unpaid orders are now hidden from Finance per request
   const disputedOrders = orders.filter(o => o.disputed);
   const pendingSupplierPayments = transactions.filter(t => t.type === 'supplier-payment' && t.status === 'pending');
+  // Supplier orders that have been received but not yet paid (finance needs to act)
+  const receivedAwaitingPayment = supplierOrders.filter(o => o.status === 'received');
+  // Supplier orders where finance has paid, awaiting supplier confirmation
+  const awaitingSupplierConfirmation = supplierOrders.filter(o => o.status === 'payment-pending');
+  // Fully completed supplier payments
+  const completedSupplierOrders = supplierOrders.filter(o => o.status === 'payment-confirmed');
+  const supplierTabBadge = receivedAwaitingPayment.length;
 
   const handlePrint = async () => {
-    const reportContent = `Monthly Financial Summary\n\nRevenue: ${formatKESDecimal(revenue)}\nExpenses: ${formatKESDecimal(expenses)}\nRefunds: ${formatKESDecimal(refunds)}\nNet Profit: ${formatKESDecimal(netProfit)}\n\nTotal Transactions: ${transactions.length}\nUnpaid Orders: ${unpaidOrders.length}\nDisputed Payments: ${disputedOrders.length}`;
+    const reportContent = `Monthly Financial Summary\n\nRevenue: ${formatKESDecimal(revenue)}\nExpenses: ${formatKESDecimal(expenses)}\nRefunds: ${formatKESDecimal(refunds)}\nNet Profit: ${formatKESDecimal(netProfit)}\n\nTotal Transactions: ${transactions.length}\nDisputed Payments: ${disputedOrders.length}`;
     const html = `
       <!DOCTYPE html><html><head><meta charset="utf-8">
       <style>
-        body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
-        h1 { font-size: 22px; color: #8E44AD; margin-bottom: 8px; }
-        .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
-        pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
-        .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+        @media print {
+          body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
+          h1 { font-size: 22px; color: #8E44AD; margin-bottom: 8px; }
+          .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
+          pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
+          .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+          @page { margin: 20mm; }
+        }
+        @media screen {
+          body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
+          h1 { font-size: 22px; color: #8E44AD; margin-bottom: 8px; }
+          .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
+          pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
+          .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+        }
       </style></head><body>
       <h1>Financial Report</h1>
       <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
@@ -75,26 +99,81 @@ export default function FinanceScreen() {
       </body></html>
     `;
     try {
-      const { uri } = await Print.printToFileAsync({ html });
       if (Platform.OS === 'web') {
-        await Print.printAsync({ html });
-        Alert.alert('\u2705 Downloaded', 'Financial report has been downloaded.');
-      } else if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Financial Report', UTI: 'com.adobe.pdf' });
-        Alert.alert('\u2705 Downloaded', 'Financial report has been saved to your device.');
+        try {
+          await Print.printAsync({ html });
+          Alert.alert('\u2705 Generated', 'Financial report was generated and sent to the print dialog.');
+          return;
+        } catch (_e) {
+          Alert.alert('Error', 'Could not generate report. Please try again.');
+          return;
+        }
       } else {
-        Alert.alert('\u2705 Saved', `Report saved to: ${uri}`);
+        let uri: string | undefined;
+        try {
+          uri = (await Print.printToFileAsync({ html })).uri;
+        } catch (_firstErr) {
+          try {
+            uri = (await Print.printToFileAsync({ html })).uri;
+          } catch (secondErr) {
+            console.log('printToFileAsync failed twice for finance report:', secondErr);
+            throw secondErr;
+          }
+        }
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Financial Report', UTI: 'com.adobe.pdf' });
+        } else {
+          Alert.alert('\u2705 Saved', `Report saved to: ${uri}`);
+        }
       }
-    } catch {
-      Alert.alert('Error', 'Could not generate report. Please try again.');
+    } catch (e: any) {
+      const msg = e?.message ? ` (${e.message})` : '';
+      Alert.alert('Error', `Could not generate report. Please try again.${msg}`);
     }
   };
 
   const handleMarkPaid = (order: Order) => {
-    Alert.alert('Mark Paid', `Mark order #${order.id.slice(-6)} as paid (${formatKES(order.total)})?`, [
+    Alert.alert('Confirm Payment', `Confirm receipt of payment of ${formatKES(order.total)} for order #${order.id.slice(-6)}?`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Mark Paid', onPress: () => updatePaymentStatus(order.id, 'paid') },
+      { 
+        text: 'Confirm', 
+        onPress: () => {
+          updatePaymentStatus(order.id, 'paid');
+          // Find the pending transaction and mark it complete
+          const txn = transactions.find(t => t.orderId === order.id && t.status === 'pending');
+          if (txn) {
+            updateTransactionStatus(txn.id, 'completed');
+          } else {
+            addTransaction({
+              id: `txn-ord-${order.id}-${Date.now()}`,
+              type: 'revenue',
+              category: 'book-sales',
+              description: `Payment for Order #${order.id.slice(-6)}`,
+              amount: order.total,
+              date: new Date().toISOString(),
+              orderId: order.id,
+              status: 'completed',
+            });
+          }
+        } 
+      },
     ]);
+  };
+
+  const handleRejectPaymentSubmit = () => {
+    if (!rejectingOrder) return;
+    if (!rejectionReason.trim()) {
+      Alert.alert('Reason Required', 'Please enter a rejection reason.');
+      return;
+    }
+    rejectOrderPayment(rejectingOrder.id, rejectionReason.trim());
+    const txn = transactions.find(t => t.orderId === rejectingOrder.id && t.status === 'pending');
+    if (txn) {
+      updateTransactionStatus(txn.id, 'failed');
+    }
+    setRejectingOrder(null);
+    setRejectionReason('');
+    Alert.alert('Payment Rejected', 'The payment submission has been rejected. The customer can submit a new payment.');
   };
 
   const handleUpdateOrder = (orderId: string, status: OrderStatus) => {
@@ -109,17 +188,69 @@ export default function FinanceScreen() {
     ]);
   };
 
-  const handleResolveDispute = (order: Order) => {
+  /** Finance pays a supplier for a received order */
+  const handlePaySupplier = (order: SupplierOrder) => {
     Alert.alert(
-      'Resolve Dispute',
-      `Order #${order.id.slice(-6)}\nAmount: ${formatKES(order.total)}\n\nDispute: "${order.disputeReason}"\n\nMark this payment as resolved?`,
+      'Pay Supplier',
+      `Pay ${formatKES(order.totalCost ?? 0)} to ${order.supplierName} for:\n"${order.bookTitle}" (${order.quantity ?? 0} units)?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Mark Resolved',
+          text: 'Pay Now',
           onPress: () => {
+            // Find or create the linked transaction
+            const existingTxn = transactions.find(
+              t => t.supplierId === order.supplierId &&
+                   t.type === 'supplier-payment' &&
+                   t.status === 'pending' &&
+                   t.description.includes(order.bookTitle)
+            );
+            const txnId = existingTxn?.id ?? `txn-sup-manual-${order.id}-${Date.now()}`;
+            if (!existingTxn) {
+              addTransaction({
+                id: txnId,
+                type: 'supplier-payment',
+                category: 'inventory-purchase',
+                description: `Supplier Payment — ${order.bookTitle} (${order.quantity ?? 0} units) from ${order.supplierName}`,
+                amount: order.totalCost ?? 0,
+                date: new Date().toISOString(),
+                supplierId: order.supplierId,
+                status: 'completed',
+              });
+            } else {
+              updateTransactionStatus(txnId, 'completed');
+            }
+            // Move order to payment-pending so supplier can confirm
+            markSupplierPaymentPending(order.id, txnId);
+            Alert.alert(
+              '✅ Payment Sent',
+              `Payment of ${formatKES(order.totalCost ?? 0)} sent to ${order.supplierName}.\n\nThe supplier will confirm receipt.`
+            );
+          },
+        },
+      ]
+    );
+  };
+
+  const handleResolveDispute = (order: Order) => {
+    Alert.alert(
+      'Resolve Dispute',
+      `Order #${order.id.slice(-6)}\nAmount: ${formatKES(order.total)}\n\nDispute: "${order.disputeReason}"\n\nHow was this dispute resolved?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'In Favor of Customer',
+          onPress: () => {
+            resolveDispute(order.id, 'in-favor');
             updatePaymentStatus(order.id, 'paid');
-            Alert.alert('Resolved', 'Dispute has been marked as resolved and payment confirmed.');
+            Alert.alert('Resolved', 'Dispute resolved in favor of customer. Payment confirmed.');
+          }
+        },
+        {
+          text: 'Against Customer',
+          onPress: () => {
+            resolveDispute(order.id, 'against');
+            Alert.alert('Resolved', 'Dispute resolved against customer. Original payment stands.');
           }
         },
       ]
@@ -166,11 +297,11 @@ export default function FinanceScreen() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
         {( [
           { key: 'transactions', label: 'Transactions', icon: <Receipt size={15} color={tab === 'transactions' ? Colors.textLight : Colors.textSecondary} />, badge: undefined },
-          { key: 'payments', label: 'Payments', icon: <ShoppingBag size={15} color={tab === 'payments' ? Colors.textLight : Colors.textSecondary} />, badge: unpaidOrders.length },
+          { key: 'payments', label: 'Payments', icon: <ShoppingBag size={15} color={tab === 'payments' ? Colors.textLight : Colors.textSecondary} />, badge: pendingConfirmationPayments.length },
           { key: 'orders', label: 'Orders', icon: <ClipboardList size={15} color={tab === 'orders' ? Colors.textLight : Colors.textSecondary} />, badge: undefined },
-          { key: 'suppliers', label: 'Suppliers', icon: <Package size={15} color={tab === 'suppliers' ? Colors.textLight : Colors.textSecondary} />, badge: pendingSupplierPayments.length },
+          { key: 'suppliers', label: 'Suppliers', icon: <Package size={15} color={tab === 'suppliers' ? Colors.textLight : Colors.textSecondary} />, badge: supplierTabBadge },
           { key: 'disputes', label: 'Disputes', icon: <AlertTriangle size={15} color={tab === 'disputes' ? Colors.textLight : Colors.textSecondary} />, badge: disputedOrders.length },
-        ] as Array<{ key: string; label: string; icon: React.ReactNode; badge: number | undefined }>).map(t => (
+        ] as { key: string; label: string; icon: React.ReactNode; badge: number | undefined }[]).map(t => (
           <TouchableOpacity
             key={t.key}
             style={[styles.tab, tab === t.key && styles.tabActive]}
@@ -194,12 +325,23 @@ export default function FinanceScreen() {
 
         {tab === 'payments' && (
           <>
-            {unpaidOrders.length > 0 && (
-              <Text style={styles.sectionLabel}>Unpaid Orders ({unpaidOrders.length})</Text>
+            {pendingConfirmationPayments.length > 0 && (
+              <>
+                <Text style={styles.sectionLabel}>Pending Confirmation ({pendingConfirmationPayments.length})</Text>
+                {pendingConfirmationPayments.map(order => (
+                  <PaymentRow key={order.id} order={order} canManage={canManage} onMarkPaid={handleMarkPaid} onRejectPaid={setRejectingOrder} />
+                ))}
+              </>
             )}
-            {orders.map(order => (
-              <PaymentRow key={order.id} order={order} canManage={canManage} onMarkPaid={handleMarkPaid} />
-            ))}
+            {/* Unpaid orders section removed per requirements */}
+            {orders.filter(o => o.paymentStatus === 'paid').length > 0 && (
+              <>
+                <Text style={styles.sectionLabel}>Confirmed Payments</Text>
+                {orders.filter(o => o.paymentStatus === 'paid').map(order => (
+                  <PaymentRow key={order.id} order={order} canManage={canManage} onMarkPaid={handleMarkPaid} onRejectPaid={setRejectingOrder} />
+                ))}
+              </>
+            )}
             {orders.length === 0 && <Text style={styles.emptyText}>No orders to display</Text>}
           </>
         )}
@@ -245,30 +387,132 @@ export default function FinanceScreen() {
 
         {tab === 'suppliers' && (
           <>
-            <Text style={styles.sectionLabel}>Pending Supplier Payments ({pendingSupplierPayments.length})</Text>
-            {pendingSupplierPayments.map(txn => (
-              <View key={txn.id} style={styles.supplierRow}>
-                <View style={styles.supplierLeft}>
-                  <Package size={18} color="#E67E22" />
-                  <View>
-                    <Text style={styles.supplierDesc} numberOfLines={2}>{txn.description}</Text>
-                    <Text style={styles.supplierMeta}>{txn.date} · {txn.category.replace('-', ' ')}</Text>
+            {/* ── Section 1: Received orders awaiting payment ── */}
+            {receivedAwaitingPayment.length > 0 && (
+              <>
+                <View style={styles.supplierSectionHeader}>
+                  <View style={styles.supplierSectionDot} />
+                  <Text style={styles.sectionLabel}>Awaiting Payment ({receivedAwaitingPayment.length})</Text>
+                </View>
+                {receivedAwaitingPayment.map(order => (
+                  <View key={order.id} style={[styles.supplierOrderCard, { borderLeftColor: '#E67E22' }]}>
+                    <View style={styles.supplierOrderTop}>
+                      <View style={styles.supplierOrderLeft}>
+                        <Text style={styles.supplierOrderBook} numberOfLines={1}>{order.bookTitle}</Text>
+                        <Text style={styles.supplierOrderMeta}>{order.supplierName}</Text>
+                        <Text style={styles.supplierOrderMeta}>{order.quantity ?? 0} units @ {formatKESDecimal(order.unitCost ?? 0)}</Text>
+                        <Text style={styles.supplierOrderDate}>Received: {order.receivedAt ? new Date(order.receivedAt).toLocaleDateString() : '—'}</Text>
+                      </View>
+                      <View style={styles.supplierOrderRight}>
+                        <Text style={styles.supplierOrderAmount}>{formatKES(order.totalCost ?? 0)}</Text>
+                        <View style={[styles.supplierStatusBadge, { backgroundColor: '#E67E2218' }]}>
+                          <Clock size={10} color="#E67E22" />
+                          <Text style={[styles.supplierStatusText, { color: '#E67E22' }]}>Unpaid</Text>
+                        </View>
+                      </View>
+                    </View>
+                    {canManage && (
+                      <TouchableOpacity
+                        style={styles.paySupplierBtn}
+                        onPress={() => handlePaySupplier(order)}
+                      >
+                        <DollarSign size={14} color="#FFFFFF" />
+                        <Text style={styles.paySupplierBtnText}>Pay Supplier {formatKES(order.totalCost ?? 0)}</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
-                </View>
-                <View style={styles.supplierRight}>
-                  <Text style={styles.supplierAmount}>{formatKES(txn.amount)}</Text>
-                  <TouchableOpacity
-                    style={styles.approveBtn}
-                    onPress={() => handleApproveSupplierPayment(txn.id, txn.amount, txn.description)}
-                  >
-                    <CheckCircle size={14} color="#FFFFFF" />
-                    <Text style={styles.approveBtnText}>Approve</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))}
-            {pendingSupplierPayments.length === 0 && (
-              <Text style={styles.emptyText}>No pending supplier payments</Text>
+                ))}
+              </>
+            )}
+
+            {/* ── Section 2: Paid, awaiting supplier confirmation ── */}
+            {awaitingSupplierConfirmation.length > 0 && (
+              <>
+                <Text style={[styles.sectionLabel, { marginTop: 16 }]}>Awaiting Supplier Confirmation ({awaitingSupplierConfirmation.length})</Text>
+                {awaitingSupplierConfirmation.map(order => (
+                  <View key={order.id} style={[styles.supplierOrderCard, { borderLeftColor: '#3B82F6' }]}>
+                    <View style={styles.supplierOrderTop}>
+                      <View style={styles.supplierOrderLeft}>
+                        <Text style={styles.supplierOrderBook} numberOfLines={1}>{order.bookTitle}</Text>
+                        <Text style={styles.supplierOrderMeta}>{order.supplierName}</Text>
+                        <Text style={styles.supplierOrderMeta}>{order.quantity ?? 0} units</Text>
+                      </View>
+                      <View style={styles.supplierOrderRight}>
+                        <Text style={styles.supplierOrderAmount}>{formatKES(order.totalCost ?? 0)}</Text>
+                        <View style={[styles.supplierStatusBadge, { backgroundColor: '#3B82F618' }]}>
+                          <Clock size={10} color="#3B82F6" />
+                          <Text style={[styles.supplierStatusText, { color: '#3B82F6' }]}>Paid</Text>
+                        </View>
+                      </View>
+                    </View>
+                    <Text style={styles.supplierWaitNote}>Payment sent — waiting for supplier to confirm receipt</Text>
+                  </View>
+                ))}
+              </>
+            )}
+
+            {/* ── Section 3: Completed ── */}
+            {completedSupplierOrders.length > 0 && (
+              <>
+                <Text style={[styles.sectionLabel, { marginTop: 16 }]}>Completed ({completedSupplierOrders.length})</Text>
+                {completedSupplierOrders.map(order => (
+                  <View key={order.id} style={[styles.supplierOrderCard, { borderLeftColor: '#2D6A4F' }]}>
+                    <View style={styles.supplierOrderTop}>
+                      <View style={styles.supplierOrderLeft}>
+                        <Text style={styles.supplierOrderBook} numberOfLines={1}>{order.bookTitle}</Text>
+                        <Text style={styles.supplierOrderMeta}>{order.supplierName} · {order.quantity ?? 0} units</Text>
+                        {order.paymentConfirmedAt && (
+                          <Text style={styles.supplierOrderDate}>Confirmed: {new Date(order.paymentConfirmedAt).toLocaleDateString()}</Text>
+                        )}
+                      </View>
+                      <View style={styles.supplierOrderRight}>
+                        <Text style={[styles.supplierOrderAmount, { color: '#2D6A4F' }]}>{formatKES(order.totalCost ?? 0)}</Text>
+                        <View style={[styles.supplierStatusBadge, { backgroundColor: '#2D6A4F18' }]}>
+                          <CheckCircle size={10} color="#2D6A4F" />
+                          <Text style={[styles.supplierStatusText, { color: '#2D6A4F' }]}>Done</Text>
+                        </View>
+                      </View>
+                    </View>
+                  </View>
+                ))}
+              </>
+            )}
+
+            {/* ── Legacy pending transactions (non-order-linked) ── */}
+            {pendingSupplierPayments.filter(t => !supplierOrders.some(o => o.paymentTransactionId === t.id)).length > 0 && (
+              <>
+                <Text style={[styles.sectionLabel, { marginTop: 16 }]}>Other Pending Payments</Text>
+                {pendingSupplierPayments
+                  .filter(t => !supplierOrders.some(o => o.paymentTransactionId === t.id))
+                  .map(txn => (
+                    <View key={txn.id} style={styles.supplierRow}>
+                      <View style={styles.supplierLeft}>
+                        <Package size={18} color="#E67E22" />
+                        <View>
+                          <Text style={styles.supplierDesc} numberOfLines={2}>{txn.description}</Text>
+                          <Text style={styles.supplierMeta}>{new Date(txn.date).toLocaleDateString()} · {txn.category.replace('-', ' ')}</Text>
+                        </View>
+                      </View>
+                      <View style={styles.supplierRight}>
+                        <Text style={styles.supplierAmount}>{formatKES(txn.amount)}</Text>
+                        {canManage && (
+                          <TouchableOpacity
+                            style={styles.approveBtn}
+                            onPress={() => handleApproveSupplierPayment(txn.id, txn.amount, txn.description)}
+                          >
+                            <CheckCircle size={14} color="#FFFFFF" />
+                            <Text style={styles.approveBtnText}>Approve</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+                  ))}
+              </>
+            )}
+
+            {receivedAwaitingPayment.length === 0 && awaitingSupplierConfirmation.length === 0 &&
+             completedSupplierOrders.length === 0 && pendingSupplierPayments.length === 0 && (
+              <Text style={styles.emptyText}>No supplier payments — all clear! ✓</Text>
             )}
           </>
         )}
@@ -284,7 +528,7 @@ export default function FinanceScreen() {
                   <Text style={styles.disputeAmount}>{formatKES(order.total)}</Text>
                 </View>
                 <Text style={styles.disputeCustomer}>{order.userName}</Text>
-                <Text style={styles.disputeReason}>"{order.disputeReason}"</Text>
+                <Text style={styles.disputeReason}>&quot;{order.disputeReason}&quot;</Text>
                 <TouchableOpacity style={styles.resolveBtn} onPress={() => handleResolveDispute(order)}>
                   <CheckCircle size={14} color="#FFFFFF" />
                   <Text style={styles.resolveBtnText}>Mark Resolved</Text>
@@ -297,6 +541,37 @@ export default function FinanceScreen() {
           </>
         )}
       </ScrollView>
+
+      {/* Reject Payment Modal */}
+      <Modal visible={!!rejectingOrder} transparent animationType="fade" onRequestClose={() => setRejectingOrder(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Reject Payment</Text>
+              <TouchableOpacity onPress={() => setRejectingOrder(null)}>
+                <X size={22} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.modalSubtitle}>
+              Order #{rejectingOrder?.id.slice(-6)} — {formatKES(rejectingOrder?.total ?? 0)}
+            </Text>
+            <Text style={styles.modalLabel}>Reason for Rejection:</Text>
+            <TextInput
+              style={styles.textArea}
+              placeholder="e.g. Transaction code not found, amount mismatch, etc."
+              placeholderTextColor={Colors.textMuted}
+              multiline
+              numberOfLines={4}
+              value={rejectionReason}
+              onChangeText={setRejectionReason}
+              textAlignVertical="top"
+            />
+            <TouchableOpacity style={styles.submitBtn} onPress={handleRejectPaymentSubmit}>
+              <Text style={styles.submitBtnText}>Confirm Rejection</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -320,19 +595,26 @@ function TransactionRow({ txn }: { txn: FinancialTransaction }) {
   );
 }
 
-function PaymentRow({ order, canManage, onMarkPaid }: {
+function PaymentRow({ order, canManage, onMarkPaid, onRejectPaid }: {
   order: Order;
   canManage: boolean;
   onMarkPaid: (order: Order) => void;
+  onRejectPaid: (order: Order) => void;
 }) {
   const isPaid = order.paymentStatus === 'paid';
-  const color = isPaid ? '#2D6A4F' : '#E67E22';
+  const isPending = order.paymentStatus === 'pending-confirmation';
+  const statusColor = isPaid ? '#2D6A4F' : isPending ? '#E67E22' : '#C0392B';
   return (
     <View style={styles.payRow}>
       <View style={styles.payLeft}>
         <Text style={styles.payOrderId}>#{order.id.slice(-6)}</Text>
         <Text style={styles.payCustomer}>{order.userName}</Text>
         <Text style={styles.payAmount}>{formatKES(order.total)}</Text>
+        {order.paymentMethod && (
+          <Text style={styles.payMethodText}>
+            Method: {order.paymentMethod === 'mpesa' ? `M-Pesa (${order.mpesaCode})` : `Card (**** ${order.cardLast4})`}
+          </Text>
+        )}
         {order.disputed && (
           <View style={styles.disputeTag}>
             <AlertTriangle size={10} color="#C0392B" />
@@ -341,21 +623,25 @@ function PaymentRow({ order, canManage, onMarkPaid }: {
         )}
       </View>
       <View style={styles.payRight}>
-        {isPaid ? (
-          <View style={[styles.payBadge, { backgroundColor: '#2D6A4F18' }]}>
-            <CheckCircle size={14} color="#2D6A4F" />
-            <Text style={[styles.payBadgeText, { color: '#2D6A4F' }]}>Paid</Text>
-          </View>
-        ) : (
-          <View style={[styles.payBadge, { backgroundColor: '#E67E2218' }]}>
-            <Clock size={14} color="#E67E22" />
-            <Text style={[styles.payBadgeText, { color: '#E67E22' }]}>Unpaid</Text>
-          </View>
-        )}
+        <View style={[styles.payBadge, { backgroundColor: statusColor + '18' }]}>
+          {isPaid ? (
+            <CheckCircle size={14} color={statusColor} />
+          ) : (
+            <Clock size={14} color={statusColor} />
+          )}
+          <Text style={[styles.payBadgeText, { color: statusColor }]}>
+            {order.paymentStatus === 'paid' ? 'Paid' : order.paymentStatus === 'pending-confirmation' ? 'Pending Confirm' : 'Unpaid'}
+          </Text>
+        </View>
         {canManage && !isPaid && (
-          <TouchableOpacity style={styles.markPaidBtn} onPress={() => onMarkPaid(order)}>
-            <Text style={styles.markPaidText}>Mark Paid</Text>
-          </TouchableOpacity>
+          <View style={{ gap: 6, marginTop: 8 }}>
+            <TouchableOpacity style={styles.markPaidBtn} onPress={() => onMarkPaid(order)}>
+              <Text style={styles.markPaidText}>Confirm Payment</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.markPaidBtn, { backgroundColor: '#C0392B', marginTop: 0 }]} onPress={() => onRejectPaid(order)}>
+              <Text style={styles.markPaidText}>Reject Payment</Text>
+            </TouchableOpacity>
+          </View>
         )}
       </View>
     </View>
@@ -479,4 +765,31 @@ const styles = StyleSheet.create({
   statusChipActive: { backgroundColor: Colors.primary + '15', borderColor: Colors.primary },
   statusChipText: { fontSize: 11, fontWeight: '500' as const, color: Colors.textMuted, textTransform: 'capitalize' as const },
   statusChipTextActive: { color: Colors.primary, fontWeight: '600' as const },
+  // New supplier order card styles
+  supplierSectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  supplierSectionDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E67E22' },
+  supplierOrderCard: {
+    backgroundColor: Colors.surface, borderRadius: 14, padding: 14,
+    marginBottom: 10, borderWidth: 1, borderColor: Colors.cardBorder,
+    borderLeftWidth: 4,
+  },
+  supplierOrderTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  supplierOrderLeft: { flex: 1, marginRight: 12 },
+  supplierOrderBook: { fontSize: 14, fontWeight: '600' as const, color: Colors.text },
+  supplierOrderMeta: { fontSize: 12, color: Colors.textMuted, marginTop: 2 },
+  supplierOrderDate: { fontSize: 11, color: Colors.textMuted, marginTop: 3 },
+  supplierOrderRight: { alignItems: 'flex-end', gap: 6 },
+  supplierOrderAmount: { fontSize: 16, fontWeight: '700' as const, color: Colors.primary },
+  supplierStatusBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8,
+  },
+  supplierStatusText: { fontSize: 11, fontWeight: '600' as const },
+  paySupplierBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: '#E67E22', borderRadius: 10, paddingVertical: 12, marginTop: 12,
+  },
+  paySupplierBtnText: { fontSize: 13, fontWeight: '600' as const, color: '#FFFFFF' },
+  supplierWaitNote: { fontSize: 11, color: Colors.textMuted, marginTop: 10, fontStyle: 'italic' },
+  payMethodText: { fontSize: 12, color: Colors.textSecondary, fontWeight: '600' as const, marginTop: 4 },
 });

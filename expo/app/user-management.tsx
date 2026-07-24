@@ -5,19 +5,18 @@ import {
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  ArrowLeft, Shield, ChevronRight, X, UserCog, FileText, Ban, CheckCircle2, Download,
+  ArrowLeft, Shield, ChevronRight, X, FileText, Ban, CheckCircle2, Trash2, UserCheck,
 } from 'lucide-react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
 import { User, UserRole } from '@/types';
-import { ROLE_LIST, ROLE_CONFIGS } from '@/config/roles';
-import { hasPermission } from '@/config/roles';
+import { ROLE_LIST, ROLE_CONFIGS, hasPermission } from '@/config/roles';
 
 export default function UserManagementScreen() {
   const insets = useSafeAreaInsets();
-  const { user, allUsers, assignUserRole, toggleUserSuspension } = useAuth();
+  const { user, allUsers, assignUserRole, toggleUserSuspension, approveUser, deleteUser } = useAuth();
   const canManage = hasPermission(user?.role, 'manage-users');
   const [editingUser, setEditingUser] = useState<User | null>(null);
 
@@ -34,6 +33,47 @@ export default function UserManagementScreen() {
             assignUserRole(userId, role);
             setEditingUser(null);
             Alert.alert('Role Updated', `${editingUser.name} is now ${ROLE_CONFIGS[role].label}`);
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDelete = (u: User) => {
+    if (u.id === user?.id) {
+      Alert.alert('Not Allowed', 'You cannot delete your own account.');
+      return;
+    }
+    Alert.alert(
+      'Delete Account',
+      `Permanently delete "${u.name}"? This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteUser(u.id);
+            setEditingUser(null);
+            Alert.alert('Deleted', `${u.name}'s account has been permanently deleted.`);
+          },
+        },
+      ]
+    );
+  };
+
+  const handleApprove = (u: User) => {
+    Alert.alert(
+      'Approve Account',
+      `Allow "${u.name}" to sign in and access the app?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Approve',
+          onPress: () => {
+            approveUser(u.id);
+            setEditingUser(null);
+            Alert.alert('Approved', `${u.name}'s account has been approved.`);
           },
         },
       ]
@@ -70,19 +110,41 @@ export default function UserManagementScreen() {
   };
 
   const handlePrint = async () => {
-    const roleCounts = allUsers.reduce((acc, u) => {
+    const staffUsers = allUsers.filter(u => u.role !== 'customer');
+    const roleCounts = staffUsers.reduce((acc, u) => {
       acc[u.role] = (acc[u.role] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
-    const summary = `Total Users: ${allUsers.length}\n\n${Object.entries(roleCounts).map(([r, c]) => `${ROLE_CONFIGS[r as UserRole]?.label ?? r}: ${c}`).join('\n')}\n\nSuspended: ${allUsers.filter(u => u.isSuspended).length}`;
+    
+    let summary = `Total Staff/System Users: ${staffUsers.length}\n\n`;
+    summary += `BY ROLE:\n`;
+    Object.entries(roleCounts).forEach(([r, c]) => {
+      summary += `- ${ROLE_CONFIGS[r as UserRole]?.label ?? r}: ${c}\n`;
+    });
+    summary += `\nSuspended: ${staffUsers.filter(u => u.isSuspended).length}\n\n`;
+    summary += `USER DETAILS:\n\n`;
+    staffUsers.forEach(u => {
+      summary += `• ${u.name} (${u.email})\n  Role: ${ROLE_CONFIGS[u.role]?.label ?? u.role} | Status: ${u.isSuspended ? '⛔ Suspended' : '✅ Active'}\n\n`;
+    });
+
     const html = `
       <!DOCTYPE html><html><head><meta charset="utf-8">
       <style>
-        body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
-        h1 { font-size: 22px; color: #C0392B; margin-bottom: 8px; }
-        .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
-        pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
-        .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+        @media print {
+          body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
+          h1 { font-size: 22px; color: #C0392B; margin-bottom: 8px; }
+          .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
+          pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
+          .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+          @page { margin: 20mm; }
+        }
+        @media screen {
+          body { font-family: Arial, sans-serif; padding: 32px; color: #1a1a1a; }
+          h1 { font-size: 22px; color: #C0392B; margin-bottom: 8px; }
+          .meta { font-size: 13px; color: #666; margin-bottom: 24px; }
+          pre { font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
+          .footer { margin-top: 40px; font-size: 11px; color: #999; border-top: 1px solid #eee; padding-top: 12px; }
+        }
       </style></head><body>
       <h1>User Management Report</h1>
       <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
@@ -91,18 +153,36 @@ export default function UserManagementScreen() {
       </body></html>
     `;
     try {
-      const { uri } = await Print.printToFileAsync({ html });
       if (Platform.OS === 'web') {
-        await Print.printAsync({ html });
-        Alert.alert('✅ Downloaded', 'User report has been downloaded.');
-      } else if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'User Report', UTI: 'com.adobe.pdf' });
-        Alert.alert('✅ Downloaded', 'User report has been saved to your device.');
+        try {
+          await Print.printAsync({ html });
+          Alert.alert('✅ Generated', 'User report was generated and sent to the print dialog.');
+          return;
+        } catch (_e) {
+          Alert.alert('Error', 'Could not generate report. Please try again.');
+          return;
+        }
       } else {
-        Alert.alert('✅ Saved', `Report saved to: ${uri}`);
+        let uri: string | undefined;
+        try {
+          uri = (await Print.printToFileAsync({ html })).uri;
+        } catch (_firstErr) {
+          try {
+            uri = (await Print.printToFileAsync({ html })).uri;
+          } catch (secondErr) {
+            console.log('printToFileAsync failed twice for user report:', secondErr);
+            throw secondErr;
+          }
+        }
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'User Report', UTI: 'com.adobe.pdf' });
+        } else {
+          Alert.alert('✅ Saved', `Report saved to: ${uri}`);
+        }
       }
-    } catch {
-      Alert.alert('Error', 'Could not generate report. Please try again.');
+    } catch (e: any) {
+      const msg = e?.message ? ` (${e.message})` : '';
+      Alert.alert('Error', `Could not generate report. Please try again.${msg}`);
     }
   };
 
@@ -144,6 +224,9 @@ export default function UserManagementScreen() {
                 <Text style={styles.userName}>{u.name}</Text>
                 <Text style={styles.userEmail}>{u.email}</Text>
                 {u.department && <Text style={styles.userDept}>{u.department}</Text>}
+                {!u.isApproved && (
+                  <Text style={styles.pendingLabel}>⏳ Pending Approval</Text>
+                )}
                 {u.isSuspended && (
                   <Text style={styles.suspendedLabel}>⛔ Account Suspended</Text>
                 )}
@@ -184,18 +267,33 @@ export default function UserManagementScreen() {
 
                 {/* Suspension toggle — hidden for own account */}
                 {editingUser.id !== user?.id && (
-                  <TouchableOpacity
-                    style={[styles.suspendBtn, editingUser.isSuspended && styles.unsuspendBtn]}
-                    onPress={() => handleToggleSuspension(editingUser)}
-                  >
-                    {editingUser.isSuspended
-                      ? <CheckCircle2 size={16} color="#2D6A4F" />
-                      : <Ban size={16} color="#C0392B" />
-                    }
-                    <Text style={[styles.suspendBtnText, editingUser.isSuspended && styles.unsuspendBtnText]}>
-                      {editingUser.isSuspended ? 'Reinstate Account' : 'Suspend Account'}
-                    </Text>
-                  </TouchableOpacity>
+                  <>
+                    {!editingUser.isApproved && (
+                      <TouchableOpacity style={styles.approveBtn} onPress={() => handleApprove(editingUser)}>
+                        <UserCheck size={16} color="#2D6A4F" />
+                        <Text style={styles.approveBtnText}>Approve Account</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={[styles.suspendBtn, editingUser.isSuspended && styles.unsuspendBtn]}
+                      onPress={() => handleToggleSuspension(editingUser)}
+                    >
+                      {editingUser.isSuspended
+                        ? <CheckCircle2 size={16} color="#2D6A4F" />
+                        : <Ban size={16} color="#C0392B" />
+                      }
+                      <Text style={[styles.suspendBtnText, editingUser.isSuspended && styles.unsuspendBtnText]}>
+                        {editingUser.isSuspended ? 'Reinstate Account' : 'Suspend Account'}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.deleteBtn}
+                      onPress={() => handleDelete(editingUser)}
+                    >
+                      <Trash2 size={16} color="#7B1FA2" />
+                      <Text style={styles.deleteBtnText}>Delete Account</Text>
+                    </TouchableOpacity>
+                  </>
                 )}
                 {editingUser.id === user?.id && (
                   <View style={styles.selfNote}>
@@ -204,25 +302,27 @@ export default function UserManagementScreen() {
                 )}
 
                 <Text style={styles.modalLabel}>Assign Role:</Text>
-                {ROLE_LIST.map(role => (
-                  <TouchableOpacity
-                    key={role.key}
-                    style={[
-                      styles.roleOption,
-                      editingUser.role === role.key && styles.roleOptionActive,
-                    ]}
-                    onPress={() => handleRoleChange(editingUser.id, role.key)}
-                  >
-                    <View style={[styles.roleOptionDot, { backgroundColor: role.color }]} />
-                    <View style={styles.roleOptionInfo}>
-                      <Text style={styles.roleOptionLabel}>{role.label}</Text>
-                      <Text style={styles.roleOptionDesc}>{role.description}</Text>
-                    </View>
-                    {editingUser.role === role.key && (
-                      <Shield size={18} color={role.color} />
-                    )}
-                  </TouchableOpacity>
-                ))}
+                <ScrollView style={styles.roleList} contentContainerStyle={styles.roleListContent} showsVerticalScrollIndicator={false}>
+                  {ROLE_LIST.map(role => (
+                    <TouchableOpacity
+                      key={role.key}
+                      style={[
+                        styles.roleOption,
+                        editingUser.role === role.key && styles.roleOptionActive,
+                      ]}
+                      onPress={() => handleRoleChange(editingUser.id, role.key)}
+                    >
+                      <View style={[styles.roleOptionDot, { backgroundColor: role.color }]} />
+                      <View style={styles.roleOptionInfo}>
+                        <Text style={styles.roleOptionLabel}>{role.label}</Text>
+                        <Text style={styles.roleOptionDesc}>{role.description}</Text>
+                      </View>
+                      {editingUser.role === role.key && (
+                        <Shield size={18} color={role.color} />
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
               </>
             )}
           </View>
@@ -260,6 +360,7 @@ const styles = StyleSheet.create({
   userName: { fontSize: 15, fontWeight: '600' as const, color: Colors.text },
   userEmail: { fontSize: 12, color: Colors.textMuted, marginTop: 2 },
   userDept: { fontSize: 11, color: Colors.textMuted, marginTop: 1 },
+  pendingLabel: { fontSize: 11, color: '#E67E22', fontWeight: '600' as const, marginTop: 2 },
   suspendedLabel: { fontSize: 11, color: '#C0392B', fontWeight: '600' as const, marginTop: 2 },
   userRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   userRolePill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
@@ -274,6 +375,12 @@ const styles = StyleSheet.create({
   },
   modalUserName: { fontSize: 16, fontWeight: '600' as const, color: Colors.text },
   modalUserEmail: { fontSize: 13, color: Colors.textMuted, marginTop: 2 },
+  approveBtn: {
+    flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 8,
+    backgroundColor: '#E8F5E9', borderRadius: 10, paddingVertical: 12, marginBottom: 12,
+    borderWidth: 1, borderColor: '#66BB6A',
+  },
+  approveBtnText: { fontSize: 14, fontWeight: '600' as const, color: '#2D6A4F' },
   suspendBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: '#FDECEA', borderRadius: 10, paddingVertical: 12, marginBottom: 16,
@@ -282,6 +389,12 @@ const styles = StyleSheet.create({
   unsuspendBtn: { backgroundColor: '#E8F5E9', borderColor: '#66BB6A' },
   suspendBtnText: { fontSize: 14, fontWeight: '600' as const, color: '#C0392B' },
   unsuspendBtnText: { color: '#2D6A4F' },
+  deleteBtn: {
+    flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 8,
+    backgroundColor: '#F3E5F5', borderRadius: 10, paddingVertical: 12, marginBottom: 16,
+    borderWidth: 1, borderColor: '#CE93D8',
+  },
+  deleteBtnText: { fontSize: 14, fontWeight: '600' as const, color: '#7B1FA2' },
   modalLabel: { fontSize: 14, fontWeight: '600' as const, color: Colors.textSecondary, marginBottom: 10 },
   roleOption: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
@@ -293,6 +406,8 @@ const styles = StyleSheet.create({
   roleOptionInfo: { flex: 1 },
   roleOptionLabel: { fontSize: 14, fontWeight: '600' as const, color: Colors.text },
   roleOptionDesc: { fontSize: 12, color: Colors.textMuted, marginTop: 2 },
+  roleList: { maxHeight: 300, marginBottom: 6 },
+  roleListContent: { paddingBottom: 12 },
   selfNote: {
     backgroundColor: Colors.surfaceAlt,
     borderRadius: 10,
