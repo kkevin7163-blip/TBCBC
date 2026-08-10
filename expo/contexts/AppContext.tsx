@@ -620,11 +620,22 @@ export const [AppProvider, useApp] = createContextHook(() => {
    * Called by Finance after paying the supplier.
    * Moves order to 'payment-pending' so the supplier can confirm receipt.
    */
-  const markSupplierPaymentPending = useCallback((orderId: string, txnId: string) => {
+  const markSupplierPaymentPending = useCallback((orderId: string, txnId: string, paymentDetails?: {
+    method: 'mpesa' | 'bank';
+    mpesaCode?: string;
+    bankDetails?: string;
+  }) => {
     setSupplierOrders(prev => {
       const updated = prev.map(o => {
         if (o.id !== orderId) return o;
-        return { ...o, status: 'payment-pending' as const, paymentTransactionId: txnId };
+        return {
+          ...o,
+          status: 'payment-pending' as const,
+          paymentTransactionId: txnId,
+          supplierPaymentMethod: paymentDetails?.method,
+          supplierMpesaCode: paymentDetails?.mpesaCode,
+          supplierBankDetails: paymentDetails?.bankDetails,
+        };
       });
       AsyncStorage.setItem(STORAGE_SUPPLIER_ORDERS, JSON.stringify(updated));
       return updated;

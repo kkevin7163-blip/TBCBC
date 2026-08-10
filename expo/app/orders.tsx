@@ -245,6 +245,9 @@ export default function OrdersScreen() {
   };
 
   const MPESA_CODE_REGEX = /^[A-Z0-9]{11}$/;
+  // Code must contain at least one letter AND at least one digit
+  const mpesaHasBothLettersAndNumbers = (code: string) =>
+    /[A-Z]/.test(code) && /[0-9]/.test(code);
 
   const resetPaymentModal = () => {
     setPayingOrder(null);
@@ -264,7 +267,14 @@ export default function OrdersScreen() {
       if (!MPESA_CODE_REGEX.test(code)) {
         Alert.alert(
           'Invalid M-Pesa Code',
-          'Please enter a valid 11-character M-Pesa transaction code (letters and numbers only, e.g. UGJIZZBCNFR).'
+          'Please enter a valid 11-character M-Pesa transaction code.\nThe code must contain both letters AND numbers (e.g. QGH7XKBN9R1).'
+        );
+        return;
+      }
+      if (!mpesaHasBothLettersAndNumbers(code)) {
+        Alert.alert(
+          'Invalid M-Pesa Code',
+          'The M-Pesa code must contain both letters AND numbers — it cannot be all letters or all digits.\n\nExample: QGH7XKBN9R1'
         );
         return;
       }

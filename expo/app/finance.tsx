@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Platform,
-  Modal, TextInput,
+  Modal, TextInput, KeyboardAvoidingView,
 } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowLeft, TrendingUp, TrendingDown, Download,
   ShoppingBag, Receipt, CheckCircle, Clock, AlertTriangle, Package, DollarSign, ClipboardList, Truck, X,
+  Smartphone, Building2,
 } from 'lucide-react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -38,6 +39,15 @@ export default function FinanceScreen() {
   const [rejectingOrder, setRejectingOrder] = useState<Order | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const canManage = hasPermission(user?.role, 'manage-finance');
+
+  // Supplier payment modal state
+  const [payingSupplierOrder, setPayingSupplierOrder] = useState<SupplierOrder | null>(null);
+  const [supplierPayMethod, setSupplierPayMethod] = useState<'mpesa' | 'bank'>('mpesa');
+  const [supplierMpesaCode, setSupplierMpesaCode] = useState('');
+  const [supplierBankName, setSupplierBankName] = useState('');
+  const [supplierAccountName, setSupplierAccountName] = useState('');
+  const [supplierAccountNumber, setSupplierAccountNumber] = useState('');
+  const [mpesaCodeError, setMpesaCodeError] = useState('');
 
   // Guard — only finance role can view this
   if (user?.role !== 'finance') {
@@ -190,45 +200,80 @@ export default function FinanceScreen() {
 
   /** Finance pays a supplier for a received order */
   const handlePaySupplier = (order: SupplierOrder) => {
+    setPayingSupplierOrder(order);
+    setSupplierPayMethod('mpesa');
+    setSupplierMpesaCode('');
+    setSupplierBankName('');
+    setSupplierAccountName('');
+    setSupplierAccountNumber('');
+    setMpesaCodeError('');
+  };
+
+  const SUPPLIER_MPESA_REGEX = /^[A-Z0-9]{10,12}$/;
+  // Must contain at least one letter AND at least one digit
+  const hasBothLettersAndNumbers = (code: string) =>
+    /[A-Z]/.test(code) && /[0-9]/.test(code);
+
+  const handleConfirmSupplierPayment = () => {
+    if (!payingSupplierOrder) return;
+
+    if (supplierPayMethod === 'mpesa') {
+      const code = supplierMpesaCode.trim().toUpperCase();
+      if (!SUPPLIER_MPESA_REGEX.test(code)) {
+        setMpesaCodeError('Transaction code must be 10–12 characters (letters and numbers only).');
+        return;
+      }
+      if (!hasBothLettersAndNumbers(code)) {
+        setMpesaCodeError('Transaction code must contain both letters and numbers (e.g. QGH7XKBN9R1).');
+        return;
+      }
+      setMpesaCodeError('');
+      proceedSupplierPayment(payingSupplierOrder, 'mpesa', code, undefined);
+    } else {
+      if (!supplierAccountName.trim() || !supplierAccountNumber.trim() || !supplierBankName.trim()) {
+        Alert.alert('Missing Details', 'Please fill in all bank details (Bank Name, Account Name, Account Number).');
+        return;
+      }
+      const bankDetails = `Bank: ${supplierBankName.trim()} | Account: ${supplierAccountName.trim()} | No: ${supplierAccountNumber.trim()}`;
+      proceedSupplierPayment(payingSupplierOrder, 'bank', undefined, bankDetails);
+    }
+  };
+
+  const proceedSupplierPayment = (
+    order: SupplierOrder,
+    method: 'mpesa' | 'bank',
+    mpesaCode?: string,
+    bankDetails?: string,
+  ) => {
+    const existingTxn = transactions.find(
+      t => t.supplierId === order.supplierId &&
+           t.type === 'supplier-payment' &&
+           t.status === 'pending' &&
+           t.description.includes(order.bookTitle)
+    );
+    const txnId = existingTxn?.id ?? `txn-sup-manual-${order.id}-${Date.now()}`;
+    if (!existingTxn) {
+      addTransaction({
+        id: txnId,
+        type: 'supplier-payment',
+        category: 'inventory-purchase',
+        description: `Supplier Payment — ${order.bookTitle} (${order.quantity ?? 0} units) from ${order.supplierName}`,
+        amount: order.totalCost ?? 0,
+        date: new Date().toISOString(),
+        supplierId: order.supplierId,
+        status: 'completed',
+      });
+    } else {
+      updateTransactionStatus(txnId, 'completed');
+    }
+    markSupplierPaymentPending(order.id, txnId, { method, mpesaCode, bankDetails });
+    setPayingSupplierOrder(null);
+    const detail = method === 'mpesa'
+      ? `M-Pesa code: ${mpesaCode}`
+      : `Via bank transfer. ${bankDetails}`;
     Alert.alert(
-      'Pay Supplier',
-      `Pay ${formatKES(order.totalCost ?? 0)} to ${order.supplierName} for:\n"${order.bookTitle}" (${order.quantity ?? 0} units)?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Pay Now',
-          onPress: () => {
-            // Find or create the linked transaction
-            const existingTxn = transactions.find(
-              t => t.supplierId === order.supplierId &&
-                   t.type === 'supplier-payment' &&
-                   t.status === 'pending' &&
-                   t.description.includes(order.bookTitle)
-            );
-            const txnId = existingTxn?.id ?? `txn-sup-manual-${order.id}-${Date.now()}`;
-            if (!existingTxn) {
-              addTransaction({
-                id: txnId,
-                type: 'supplier-payment',
-                category: 'inventory-purchase',
-                description: `Supplier Payment — ${order.bookTitle} (${order.quantity ?? 0} units) from ${order.supplierName}`,
-                amount: order.totalCost ?? 0,
-                date: new Date().toISOString(),
-                supplierId: order.supplierId,
-                status: 'completed',
-              });
-            } else {
-              updateTransactionStatus(txnId, 'completed');
-            }
-            // Move order to payment-pending so supplier can confirm
-            markSupplierPaymentPending(order.id, txnId);
-            Alert.alert(
-              '✅ Payment Sent',
-              `Payment of ${formatKES(order.totalCost ?? 0)} sent to ${order.supplierName}.\n\nThe supplier will confirm receipt.`
-            );
-          },
-        },
-      ]
+      '✅ Payment Recorded',
+      `Payment of ${formatKES(order.totalCost ?? 0)} to ${order.supplierName} has been recorded.\n\n${detail}\n\nThe supplier will confirm receipt.`
     );
   };
 
@@ -572,6 +617,135 @@ export default function FinanceScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Pay Supplier Modal */}
+      <Modal
+        visible={!!payingSupplierOrder}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPayingSupplierOrder(null)}
+      >
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalCard, { maxHeight: '90%' }]}>
+              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                {/* Header */}
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Pay Supplier</Text>
+                  <TouchableOpacity onPress={() => setPayingSupplierOrder(null)}>
+                    <X size={22} color={Colors.text} />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Order summary */}
+                <View style={styles.paySupplierSummary}>
+                  <Text style={styles.paySupplierBook} numberOfLines={2}>
+                    {payingSupplierOrder?.bookTitle}
+                  </Text>
+                  <Text style={styles.paySupplierMeta}>
+                    {payingSupplierOrder?.supplierName} · {payingSupplierOrder?.quantity ?? 0} units
+                  </Text>
+                  <Text style={styles.paySupplierAmount}>
+                    {formatKES(payingSupplierOrder?.totalCost ?? 0)}
+                  </Text>
+                </View>
+
+                {/* Payment method tabs */}
+                <Text style={styles.modalLabel}>Select Payment Method:</Text>
+                <View style={styles.payMethodRow}>
+                  <TouchableOpacity
+                    style={[styles.payMethodTab, supplierPayMethod === 'mpesa' && styles.payMethodTabActive]}
+                    onPress={() => { setSupplierPayMethod('mpesa'); setMpesaCodeError(''); }}
+                  >
+                    <Smartphone size={16} color={supplierPayMethod === 'mpesa' ? '#FFFFFF' : Colors.textSecondary} />
+                    <Text style={[styles.payMethodTabText, supplierPayMethod === 'mpesa' && styles.payMethodTabTextActive]}>
+                      M-Pesa
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.payMethodTab, supplierPayMethod === 'bank' && styles.payMethodTabActive]}
+                    onPress={() => { setSupplierPayMethod('bank'); setMpesaCodeError(''); }}
+                  >
+                    <Building2 size={16} color={supplierPayMethod === 'bank' ? '#FFFFFF' : Colors.textSecondary} />
+                    <Text style={[styles.payMethodTabText, supplierPayMethod === 'bank' && styles.payMethodTabTextActive]}>
+                      Bank Transfer
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* M-Pesa fields */}
+                {supplierPayMethod === 'mpesa' && (
+                  <View style={{ marginTop: 12 }}>
+                    <Text style={styles.modalLabel}>M-Pesa Transaction Code:</Text>
+                    <Text style={styles.modalHint}>
+                      Enter the M-Pesa confirmation code (must contain both letters and numbers, e.g. QGH7XKBN9R1)
+                    </Text>
+                    <TextInput
+                      style={[styles.modalInput, mpesaCodeError ? styles.modalInputError : null]}
+                      placeholder="e.g. QGH7XKBN9R1"
+                      placeholderTextColor={Colors.textMuted}
+                      value={supplierMpesaCode}
+                      onChangeText={v => { setSupplierMpesaCode(v.toUpperCase()); setMpesaCodeError(''); }}
+                      autoCapitalize="characters"
+                      maxLength={12}
+                    />
+                    {!!mpesaCodeError && (
+                      <View style={styles.errorRow}>
+                        <AlertTriangle size={13} color="#C0392B" />
+                        <Text style={styles.errorText}>{mpesaCodeError}</Text>
+                      </View>
+                    )}
+                  </View>
+                )}
+
+                {/* Bank fields */}
+                {supplierPayMethod === 'bank' && (
+                  <View style={{ marginTop: 12, gap: 10 }}>
+                    <Text style={styles.modalLabel}>Bank Transfer Details:</Text>
+                    <View>
+                      <Text style={styles.modalFieldLabel}>Bank Name</Text>
+                      <TextInput
+                        style={styles.modalInput}
+                        placeholder="e.g. Equity Bank, KCB, Co-op Bank"
+                        placeholderTextColor={Colors.textMuted}
+                        value={supplierBankName}
+                        onChangeText={setSupplierBankName}
+                      />
+                    </View>
+                    <View>
+                      <Text style={styles.modalFieldLabel}>Account Name</Text>
+                      <TextInput
+                        style={styles.modalInput}
+                        placeholder="Account holder name"
+                        placeholderTextColor={Colors.textMuted}
+                        value={supplierAccountName}
+                        onChangeText={setSupplierAccountName}
+                      />
+                    </View>
+                    <View>
+                      <Text style={styles.modalFieldLabel}>Account Number</Text>
+                      <TextInput
+                        style={styles.modalInput}
+                        placeholder="e.g. 0123456789"
+                        placeholderTextColor={Colors.textMuted}
+                        value={supplierAccountNumber}
+                        onChangeText={setSupplierAccountNumber}
+                        keyboardType="numeric"
+                      />
+                    </View>
+                  </View>
+                )}
+
+                <TouchableOpacity style={[styles.submitBtn, { marginTop: 20 }]} onPress={handleConfirmSupplierPayment}>
+                  <Text style={styles.submitBtnText}>
+                    {supplierPayMethod === 'mpesa' ? 'Record M-Pesa Payment' : 'Record Bank Transfer'}
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -792,4 +966,54 @@ const styles = StyleSheet.create({
   paySupplierBtnText: { fontSize: 13, fontWeight: '600' as const, color: '#FFFFFF' },
   supplierWaitNote: { fontSize: 11, color: Colors.textMuted, marginTop: 10, fontStyle: 'italic' },
   payMethodText: { fontSize: 12, color: Colors.textSecondary, fontWeight: '600' as const, marginTop: 4 },
+  // Modal shared styles
+  modalOverlay: {
+    flex: 1, backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end', alignItems: 'center',
+  },
+  modalCard: {
+    backgroundColor: Colors.surface, borderRadius: 24, padding: 24,
+    width: '100%', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 20,
+  },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  modalTitle: { fontSize: 18, fontWeight: '700' as const, color: Colors.text },
+  modalSubtitle: { fontSize: 14, color: Colors.textMuted, marginBottom: 16 },
+  modalLabel: { fontSize: 13, fontWeight: '600' as const, color: Colors.textSecondary, marginBottom: 6, marginTop: 4 },
+  modalFieldLabel: { fontSize: 12, fontWeight: '500' as const, color: Colors.textSecondary, marginBottom: 4 },
+  modalHint: { fontSize: 11, color: Colors.textMuted, marginBottom: 8, lineHeight: 15 },
+  modalInput: {
+    backgroundColor: Colors.surfaceAlt, borderRadius: 10, borderWidth: 1,
+    borderColor: Colors.cardBorder, paddingHorizontal: 14, paddingVertical: 12,
+    fontSize: 14, color: Colors.text,
+  },
+  modalInputError: { borderColor: '#C0392B' },
+  textArea: {
+    backgroundColor: Colors.surfaceAlt, borderRadius: 10, borderWidth: 1,
+    borderColor: Colors.cardBorder, paddingHorizontal: 14, paddingVertical: 12,
+    fontSize: 14, color: Colors.text, minHeight: 90,
+  },
+  submitBtn: {
+    backgroundColor: Colors.primary, borderRadius: 12,
+    paddingVertical: 14, alignItems: 'center',
+  },
+  submitBtnText: { fontSize: 15, fontWeight: '700' as const, color: Colors.textLight },
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
+  errorText: { fontSize: 12, color: '#C0392B', flex: 1 },
+  // Pay supplier modal specifics
+  paySupplierSummary: {
+    backgroundColor: Colors.surfaceAlt, borderRadius: 12, padding: 14, marginBottom: 16,
+    borderWidth: 1, borderColor: Colors.cardBorder,
+  },
+  paySupplierBook: { fontSize: 15, fontWeight: '700' as const, color: Colors.text },
+  paySupplierMeta: { fontSize: 12, color: Colors.textMuted, marginTop: 3 },
+  paySupplierAmount: { fontSize: 22, fontWeight: '800' as const, color: Colors.primary, marginTop: 6 },
+  payMethodRow: { flexDirection: 'row', gap: 10, marginBottom: 4 },
+  payMethodTab: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 10, borderRadius: 10,
+    backgroundColor: Colors.surfaceAlt, borderWidth: 1, borderColor: Colors.cardBorder,
+  },
+  payMethodTabActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  payMethodTabText: { fontSize: 13, fontWeight: '600' as const, color: Colors.textSecondary },
+  payMethodTabTextActive: { color: '#FFFFFF' },
 });

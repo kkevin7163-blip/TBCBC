@@ -237,6 +237,12 @@ export interface SupplierOrder {
   receivedAt?: string;
   paymentTransactionId?: string;
   paymentConfirmedAt?: string;
+  /** Payment method used by finance manager to pay supplier */
+  supplierPaymentMethod?: 'mpesa' | 'bank';
+  /** M-Pesa transaction code recorded by finance manager */
+  supplierMpesaCode?: string;
+  /** Bank payment details recorded by finance manager */
+  supplierBankDetails?: string;
   notes?: string;
 }
 
