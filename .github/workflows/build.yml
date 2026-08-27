@@ -11,31 +11,54 @@ jobs:
     defaults:
       run:
         working-directory: expo
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
+          cache-dependency-path: 'expo/package-lock.json'
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
-      - name: Prebuild
-        run: npx expo prebuild --platform android
+      - name: Prebuild Android
+        run: npx expo prebuild --platform android --clean
 
-      - name: Build APK
+      - name: Setup Gradle
         run: |
           cd android
-          ./gradlew assembleRelease
+          chmod +x gradlew
 
-      - name: Upload APK
+      - name: Build release APK
+        run: |
+          cd android
+          ./gradlew assembleRelease --build-cache
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: app-release
           path: expo/android/app/build/outputs/apk/release/*.apk
+          retention-days: 30
+
+      - name: Upload build logs on failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-logs
+          path: |
+            expo/android/build/
+            ~/.gradle/
+          retention-days: 7
