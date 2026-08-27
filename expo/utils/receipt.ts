@@ -1,9 +1,9 @@
-﻿import { Order, User } from '@/types';
+import { Order, User } from '@/types';
 import { formatKES } from './currency';
 
 /**
  * Build a printable HTML receipt for an order.
- * Styled to match the TBC Bookclub emerald/gold theme.
+ * Styled to match the Text Book Centre emerald/gold theme.
  */
 export function buildReceiptHtml(order: Order, user: User | null): string {
   const dateStr = new Date(order.createdAt).toLocaleString('en-KE', {
@@ -31,7 +31,7 @@ export function buildReceiptHtml(order: Order, user: User | null): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>TBC Bookclub Receipt</title>
+<title>Text Book Centre Receipt</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -155,8 +155,8 @@ export function buildReceiptHtml(order: Order, user: User | null): string {
 <body>
   <div class="receipt">
     <div class="header">
-      <div class="brand">TBC BOOKCLUB</div>
-      <div class="brand-sub">Read. Share. Belong.</div>
+      <div class="brand">TEXT BOOK CENTRE</div>
+      <div class="brand-sub">Read. Learn. Excel.</div>
       <div class="receipt-title">Payment Receipt</div>
     </div>
     <div class="body">
@@ -194,9 +194,9 @@ export function buildReceiptHtml(order: Order, user: User | null): string {
       </div>
     </div>
     <div class="footer">
-      Thank you for supporting <span class="accent">TBC Bookclub</span>.<br/>
+      Thank you for shopping at <span class="accent">Text Book Centre</span>.<br/>
       Keep this receipt for your records.<br/>
-      Questions? contact@tbcbookclub.co.ke
+      Questions? support@textbookcentre.com
     </div>
   </div>
 </body>

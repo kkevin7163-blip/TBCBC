@@ -165,7 +165,7 @@ export default function InventoryScreen() {
       <h1>Inventory Status Report</h1>
       <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
       <pre>${summaryText}</pre>
-      <div class="footer">TBC Bookclub &mdash; Inventory Management</div>
+      <div class="footer">Text Book Centre &mdash; Inventory Management</div>
       </body></html>
     `;
     try {

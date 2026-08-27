@@ -23,6 +23,28 @@ import { formatKES } from '@/utils/currency';
 function ShopBookCard({ book }: { book: Book }) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
+  const renderStockBadge = () => {
+    if (book.stock === 0) {
+      return (
+        <View style={styles.stockBadgeOut}>
+          <Text style={styles.stockBadgeTextOut}>Out of Stock</Text>
+        </View>
+      );
+    }
+    if (book.stock <= book.minStock) {
+      return (
+        <View style={styles.stockBadgeLow}>
+          <Text style={styles.stockBadgeTextLow}>⚡ Only {book.stock} left!</Text>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.stockBadgeIn}>
+        <Text style={styles.stockBadgeTextIn}>✓ {book.stock} in stock</Text>
+      </View>
+    );
+  };
+
   return (
     <Animated.View style={[styles.shopCard, { transform: [{ scale: scaleAnim }] }]}>
       <TouchableOpacity
@@ -47,7 +69,10 @@ function ShopBookCard({ book }: { book: Book }) {
           )}
         </View>
         <View style={styles.shopCardInfo}>
-          <Text style={styles.shopGenre}>{book.genre}</Text>
+          <View style={styles.genreStockRow}>
+            <Text style={styles.shopGenre}>{book.genre}</Text>
+            {renderStockBadge()}
+          </View>
           <Text style={styles.shopTitle} numberOfLines={2}>{book.title}</Text>
           <Text style={styles.shopAuthor}>{book.author}</Text>
           <View style={styles.shopBottom}>
@@ -303,6 +328,44 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 14,
     justifyContent: 'space-between',
+  },
+  genreStockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  stockBadgeIn: {
+    backgroundColor: '#E8F5E9',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  stockBadgeTextIn: {
+    fontSize: 10,
+    fontWeight: '700' as const,
+    color: '#2D6A4F',
+  },
+  stockBadgeLow: {
+    backgroundColor: '#FFF8E7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  stockBadgeTextLow: {
+    fontSize: 10,
+    fontWeight: '700' as const,
+    color: '#E67E22',
+  },
+  stockBadgeOut: {
+    backgroundColor: '#FDECEA',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  stockBadgeTextOut: {
+    fontSize: 10,
+    fontWeight: '700' as const,
+    color: '#C0392B',
   },
   shopGenre: {
     fontSize: 11,

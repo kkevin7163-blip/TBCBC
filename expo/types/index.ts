@@ -5,7 +5,8 @@ export type UserRole =
   | 'finance'
   | 'supplier'
   | 'inventory'
-  | 'driver';
+  | 'driver'
+  | 'librarian';
 
 export interface User {
   id: string;

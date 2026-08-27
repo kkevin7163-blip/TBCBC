@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -72,7 +72,7 @@ export default function SignupScreen() {
           <View style={styles.logoCircle}>
             <BookOpen size={36} color={Colors.textLight} />
           </View>
-          <Text style={styles.appName}>TBC Bookclub</Text>
+          <Text style={styles.appName}>Text Book Centre</Text>
         </View>
 
         <View style={styles.formContainer}>

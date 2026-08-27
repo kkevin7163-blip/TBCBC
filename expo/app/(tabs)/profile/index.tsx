@@ -33,6 +33,8 @@ import {
   User,
   Phone,
   Mail,
+  Clock,
+  HelpCircle,
 } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/contexts/AuthContext';
@@ -250,6 +252,30 @@ export default function ProfileScreen() {
                 <View style={styles.menuDivider} />
               </>
             )}
+            {(hasPermission(user?.role, 'manage-borrow-requests') || user?.role === 'librarian') && (
+              <>
+                <MenuRow
+                  icon={<Clock size={20} color="#0E7490" />}
+                  label="Review Borrow Requests"
+                  onPress={() => router.push('/borrow-requests' as any)}
+                  badge="Librarian"
+                  badgeColor="#0E7490"
+                />
+                <View style={styles.menuDivider} />
+                <MenuRow
+                  icon={<BookOpen size={20} color="#0E7490" />}
+                  label="Club Book Library"
+                  onPress={() => router.push('/club-books' as any)}
+                />
+                <View style={styles.menuDivider} />
+                <MenuRow
+                  icon={<Library size={20} color="#0E7490" />}
+                  label="Manage Catalog & Borrowable"
+                  onPress={() => router.push('/manage-catalog' as any)}
+                />
+                <View style={styles.menuDivider} />
+              </>
+            )}
             {hasPermission(user?.role, 'view-reports') && (
               <MenuRow
                 icon={<FileText size={20} color={Colors.primary} />}
@@ -257,6 +283,30 @@ export default function ProfileScreen() {
                 onPress={() => router.push('/reports')}
               />
             )}
+          </View>
+        </View>
+
+        {/* Information & Support Section */}
+        <View style={styles.menuSection}>
+          <Text style={styles.menuSectionTitle}>Information & Support</Text>
+          <View style={styles.menuCard}>
+            <MenuRow
+              icon={<HelpCircle size={20} color="#0E7490" />}
+              label="Help Center & FAQs"
+              onPress={() => router.push('/help' as any)}
+            />
+            <View style={styles.menuDivider} />
+            <MenuRow
+              icon={<Phone size={20} color="#1B4332" />}
+              label="Contact Us"
+              onPress={() => router.push('/contact' as any)}
+            />
+            <View style={styles.menuDivider} />
+            <MenuRow
+              icon={<Library size={20} color={Colors.accent} />}
+              label="About Text Book Centre"
+              onPress={() => router.push('/about' as any)}
+            />
           </View>
         </View>
 
@@ -277,7 +327,7 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <Text style={styles.version}>TBC Bookclub v2.0.0</Text>
+        <Text style={styles.version}>Text Book Centre v2.0.0</Text>
       </ScrollView>
 
       {/* Edit Profile Modal */}

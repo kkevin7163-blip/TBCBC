@@ -97,6 +97,16 @@ export const defaultUsers: User[] = [
     booksPurchased: 1,
     department: 'Logistics',
   },
+  {
+    id: 'librarian-1',
+    name: 'Clara Muthoni',
+    email: 'librarian@tbc.com',
+    role: 'librarian',
+    joinedDate: '2025-03-10T00:00:00.000Z',
+    booksRead: 52,
+    booksPurchased: 18,
+    department: 'Library Services',
+  },
 ];
 
 export const DEFAULT_PASSWORD = 'password123';

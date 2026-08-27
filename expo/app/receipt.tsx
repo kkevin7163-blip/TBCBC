@@ -72,7 +72,7 @@ export default function ReceiptScreen() {
       } else if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, {
           mimeType: 'application/pdf',
-          dialogTitle: 'TBC Bookclub Receipt',
+          dialogTitle: 'Text Book Centre Receipt',
           UTI: 'com.adobe.pdf',
         });
       } else {
@@ -106,7 +106,7 @@ export default function ReceiptScreen() {
         try {
           await Sharing.shareAsync(uri, {
             mimeType: 'application/pdf',
-            dialogTitle: 'TBC Bookclub Receipt',
+            dialogTitle: 'Text Book Centre Receipt',
             UTI: 'com.adobe.pdf',
           });
         } catch (_e) {
@@ -191,7 +191,7 @@ export default function ReceiptScreen() {
         <View style={styles.receiptCard}>
           <View style={styles.brandRow}>
             <View>
-              <Text style={styles.brandName}>TBC BOOKCLUB</Text>
+              <Text style={styles.brandName}>TEXT BOOK CENTRE</Text>
               <Text style={styles.brandTagline}>Read. Share. Belong.</Text>
             </View>
             <View style={[styles.paidBadge, order.paymentStatus === 'paid' ? styles.paidGreen : styles.paidAmber]}>
@@ -252,7 +252,7 @@ export default function ReceiptScreen() {
         </View>
 
         <Text style={styles.note}>
-          Thank you for supporting TBC Bookclub. Keep this receipt for your records.
+          Thank you for shopping at Text Book Centre. Keep this receipt for your records.
         </Text>
       </ScrollView>
 

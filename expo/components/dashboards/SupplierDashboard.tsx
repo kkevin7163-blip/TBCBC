@@ -64,7 +64,7 @@ export default function SupplierDashboard() {
       <View style={styles.valueCard}>
         <Text style={styles.valueLabel}>Total Order Value</Text>
         <Text style={styles.valueAmount}>{formatKES(totalValue)}</Text>
-        <Text style={styles.valueSub}>{supplierOrders.length} orders from TBC Bookclub</Text>
+        <Text style={styles.valueSub}>{supplierOrders.length} orders from Text Book Centre</Text>
       </View>
 
       <DashboardSection

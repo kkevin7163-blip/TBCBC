@@ -175,7 +175,7 @@ export default function ReportsScreen() {
       <h1>${report.title}</h1>
       <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
       <pre>${content}</pre>
-      <div class="footer">TBC Bookclub &mdash; Internal Report</div>
+      <div class="footer">Text Book Centre &mdash; Internal Report</div>
       </body></html>
     `;
     try {

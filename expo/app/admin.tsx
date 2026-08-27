@@ -140,7 +140,7 @@ export default function AdminScreen() {
       <h1>${title}</h1>
       <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
       <pre>${reportContent}</pre>
-      <div class="footer">TBC Bookclub &mdash; Admin</div>
+      <div class="footer">Text Book Centre &mdash; Admin</div>
       </body></html>
     `;
 

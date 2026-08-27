@@ -36,14 +36,24 @@ export default function ManageCatalogScreen() {
   const [editingBook, setEditingBook] = useState<Partial<Book> | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [search, setSearch] = useState('');
+  const [filterType, setFilterType] = useState<'all' | 'borrowable' | 'shop'>('all');
 
-  const filtered = catalog.filter(b =>
-    b.title.toLowerCase().includes(search.toLowerCase()) ||
-    b.author.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = catalog.filter(b => {
+    const matchesSearch =
+      b.title.toLowerCase().includes(search.toLowerCase()) ||
+      b.author.toLowerCase().includes(search.toLowerCase());
+    if (!matchesSearch) return false;
+    if (filterType === 'borrowable') return b.isBorrowable;
+    if (filterType === 'shop') return !b.isBorrowable;
+    return true;
+  });
 
   const handleOpenNew = () => {
-    setEditingBook({ ...BLANK_BOOK, id: `book-${Date.now()}` });
+    setEditingBook({
+      ...BLANK_BOOK,
+      id: `book-${Date.now()}`,
+      isBorrowable: filterType === 'borrowable',
+    });
     setIsNew(true);
   };
 
@@ -106,11 +116,30 @@ export default function ManageCatalogScreen() {
       <View style={styles.searchRow}>
         <TextInput
           style={styles.searchInput}
-          placeholder="Search books..."
+          placeholder="Search books or authors..."
           placeholderTextColor={Colors.textMuted}
           value={search}
           onChangeText={setSearch}
         />
+      </View>
+
+      {/* Filter Tabs */}
+      <View style={styles.filterChipsRow}>
+        {(['all', 'borrowable', 'shop'] as const).map(t => (
+          <TouchableOpacity
+            key={t}
+            style={[styles.filterChip, filterType === t && styles.filterChipActive]}
+            onPress={() => setFilterType(t)}
+          >
+            <Text style={[styles.filterChipText, filterType === t && styles.filterChipTextActive]}>
+              {t === 'all'
+                ? `All Books (${catalog.length})`
+                : t === 'borrowable'
+                ? `📚 Borrowable (${catalog.filter(b => b.isBorrowable).length})`
+                : `🛍️ Shop Only (${catalog.filter(b => !b.isBorrowable).length})`}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       <FlatList
@@ -252,10 +281,37 @@ const styles = StyleSheet.create({
     width: 38, height: 38, borderRadius: 19, backgroundColor: Colors.primary,
     alignItems: 'center', justifyContent: 'center',
   },
-  searchRow: { paddingHorizontal: 16, paddingVertical: 10 },
+  searchRow: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 },
   searchInput: {
     backgroundColor: Colors.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10,
     fontSize: 14, color: Colors.text, borderWidth: 1, borderColor: Colors.cardBorder,
+  },
+  filterChipsRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+  },
+  filterChipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '500' as const,
+    color: Colors.textSecondary,
+  },
+  filterChipTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700' as const,
   },
   listContent: { padding: 16 },
   bookRow: {

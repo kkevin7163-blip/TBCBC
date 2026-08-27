@@ -69,6 +69,9 @@ function RootLayoutNav() {
       <Stack.Screen name="borrow-requests" options={{ headerShown: false }} />
       <Stack.Screen name="manage-catalog" options={{ headerShown: false }} />
       <Stack.Screen name="swap-moderation" options={{ headerShown: false }} />
+      <Stack.Screen name="help" options={{ headerShown: false }} />
+      <Stack.Screen name="about" options={{ headerShown: false }} />
+      <Stack.Screen name="contact" options={{ headerShown: false }} />
     </Stack>
   );
 }

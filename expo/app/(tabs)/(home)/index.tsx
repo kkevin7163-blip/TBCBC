@@ -10,6 +10,7 @@ import FinanceDashboard from '@/components/dashboards/FinanceDashboard';
 import SupplierDashboard from '@/components/dashboards/SupplierDashboard';
 import InventoryDashboard from '@/components/dashboards/InventoryDashboard';
 import DriverDashboard from '@/components/dashboards/DriverDashboard';
+import LibrarianDashboard from '@/components/dashboards/LibrarianDashboard';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -28,6 +29,8 @@ export default function HomeScreen() {
     switch (user?.role) {
       case 'admin':
         return <AdminDashboard />;
+      case 'librarian':
+        return <LibrarianDashboard />;
       case 'manager':
         return <ManagerDashboard />;
       case 'finance':

@@ -33,6 +33,14 @@ function CartItemRow({ item, onRemove, onUpdateQty }: { item: CartItem; onRemove
       <View style={styles.cartInfo}>
         <Text style={styles.cartTitle} numberOfLines={2}>{item.book.title}</Text>
         <Text style={styles.cartAuthor}>{item.book.author}</Text>
+        <View style={styles.cartStockRow}>
+          <Text style={styles.cartStockText}>
+            {item.book.stock > 0 ? `📦 In Stock: ${item.book.stock} available` : '🔴 Out of Stock'}
+          </Text>
+          {item.quantity >= item.book.stock && (
+            <Text style={styles.cartMaxText}>(Max limit)</Text>
+          )}
+        </View>
         <View style={styles.cartBottom}>
           <Text style={styles.cartPrice}>{formatKES(item.book.price * item.quantity)}</Text>
           
@@ -268,6 +276,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textMuted,
     marginTop: 2,
+  },
+  cartStockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  cartStockText: {
+    fontSize: 11,
+    color: '#0E7490',
+    fontWeight: '600' as const,
+  },
+  cartMaxText: {
+    fontSize: 10,
+    color: '#E67E22',
+    fontWeight: '700' as const,
   },
   cartBottom: {
     flexDirection: 'row',

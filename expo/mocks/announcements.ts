@@ -1,4 +1,4 @@
-﻿import { Announcement } from '@/types';
+import { Announcement } from '@/types';
 
 export const announcements: Announcement[] = [
   {
@@ -20,7 +20,7 @@ export const announcements: Announcement[] = [
   {
     id: '3',
     title: 'New Members Welcome!',
-    body: 'A warm welcome to all our new TBC Bookclub members this month! Don\'t forget to check out our member benefits, including 15% off all purchases and early access to signed editions.',
+    body: 'A warm welcome to all our new Text Book Centre members this month! Don\'t forget to check out our member benefits, including 15% off all purchases and early access to signed editions.',
     date: '2026-02-03',
     category: 'general',
   },

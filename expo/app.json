@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "TBC Bookclub App",
-    "slug": "tbc-bookclub-app",
+    "name": "Text Book Centre",
+    "slug": "text-book-centre",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -45,7 +45,7 @@
         "origin": "https://rork.com/"
       },
       "eas": {
-        "projectId": "dc078840-8942-4faa-a974-70cb8dcbd955"
+        "projectId": "517d0ab2-0607-4846-b221-2de96f2cd91f"
       }
     }
   }

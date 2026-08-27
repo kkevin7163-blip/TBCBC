@@ -23,7 +23,7 @@ export default function BorrowRequestsScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { borrowRequests, updateBorrowRequestStatus } = useApp();
-  const canManage = hasPermission(user?.role, 'manage-inventory');
+  const canManage = hasPermission(user?.role, 'manage-borrow-requests') || hasPermission(user?.role, 'manage-inventory') || user?.role === 'librarian' || user?.role === 'admin';
   const [filter, setFilter] = useState<BorrowRequest['status'] | 'all'>('pending');
 
   const filtered = filter === 'all' ? borrowRequests : borrowRequests.filter(r => r.status === filter);

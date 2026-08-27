@@ -59,7 +59,7 @@ function buildReceiptHtml(order: SupplierOrder): string {
     </style></head><body>
     <div class="header">
       <div class="title">Payment Receipt</div>
-      <div class="subtitle">TBC Bookclub — Supplier Transaction</div>
+      <div class="subtitle">Text Book Centre — Supplier Transaction</div>
       <div class="badge">✓ Payment Confirmed</div>
     </div>
 
@@ -89,7 +89,7 @@ function buildReceiptHtml(order: SupplierOrder): string {
     </div>
 
     <div class="footer">
-      TBC Bookclub &mdash; Official Supplier Receipt &mdash; Generated ${new Date().toLocaleString('en-KE')}
+      Text Book Centre &mdash; Official Supplier Receipt &mdash; Generated ${new Date().toLocaleString('en-KE')}
     </div>
     </body></html>
   `;
@@ -256,7 +256,7 @@ export default function SupplierOrdersScreen() {
       <h1>Supplier Order Summary</h1>
       <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
       <pre>Total Orders: ${visibleOrders.length}\nTotal Value: ${formatKESDecimal(total)}\n\n${statusFlow.map(s => `${statusConfig[s].label}: ${visibleOrders.filter(o => o.status === s).length}`).join('\n')}</pre>
-      <div class="footer">TBC Bookclub — Supplier Management</div>
+      <div class="footer">Text Book Centre — Supplier Management</div>
       </body></html>
     `;
     try {

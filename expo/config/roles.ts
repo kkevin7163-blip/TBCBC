@@ -15,6 +15,9 @@ export type Permission =
   | 'view-books'
   | 'buy-books'
   | 'manage-books'
+  | 'manage-club-books'
+  | 'view-borrow-requests'
+  | 'manage-borrow-requests'
   | 'view-announcements'
   | 'create-announcements'
   | 'view-swap'
@@ -64,6 +67,10 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     icon: 'shield',
     permissions: [
       'view-books',
+      'manage-books',
+      'manage-club-books',
+      'view-borrow-requests',
+      'manage-borrow-requests',
       'view-announcements',
       'create-announcements',
       'chat',
@@ -149,6 +156,9 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     permissions: [
       'view-books',
       'manage-books',
+      'manage-club-books',
+      'view-borrow-requests',
+      'manage-borrow-requests',
       'view-announcements',
       'chat',
       'view-inventory',
@@ -175,11 +185,31 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     ],
     dashboardTitle: 'Driver Dashboard',
   },
+  librarian: {
+    key: 'librarian',
+    label: 'Librarian',
+    description: 'In charge of updating borrowable club booklist & approving member borrow requests',
+    color: '#0E7490',
+    icon: 'book-open',
+    permissions: [
+      'view-books',
+      'manage-books',
+      'manage-club-books',
+      'view-borrow-requests',
+      'manage-borrow-requests',
+      'view-announcements',
+      'chat',
+      'view-reports',
+      'print-reports',
+    ],
+    dashboardTitle: 'Librarian Dashboard',
+  },
 };
 
 export const ROLE_LIST: RoleConfig[] = [
   ROLE_CONFIGS.customer,
   ROLE_CONFIGS.admin,
+  ROLE_CONFIGS.librarian,
   ROLE_CONFIGS.manager,
   ROLE_CONFIGS.finance,
   ROLE_CONFIGS.supplier,

@@ -129,13 +129,22 @@ export default function BookDetailScreen() {
             <Text style={styles.price}>{formatKES(book.price)}</Text>
           </View>
 
-          {book.stock <= 0 && (
-            <View style={styles.stockStatusRow}>
+          {/* Real-time Remaining Stock Indicator */}
+          <View style={styles.stockStatusRow}>
+            {book.stock <= 0 ? (
               <View style={[styles.stockBadge, styles.stockBadgeOut]}>
-                <Text style={styles.stockBadgeTextOut}>Out of Stock</Text>
+                <Text style={styles.stockBadgeTextOut}>🔴 Out of Stock</Text>
               </View>
-            </View>
-          )}
+            ) : book.stock <= book.minStock ? (
+              <View style={[styles.stockBadge, styles.stockBadgeLow]}>
+                <Text style={styles.stockBadgeTextLow}>⚡ Hurry! Only {book.stock} {book.stock === 1 ? 'copy' : 'copies'} remaining in stock</Text>
+              </View>
+            ) : (
+              <View style={[styles.stockBadge, styles.stockBadgeIn]}>
+                <Text style={styles.stockBadgeTextIn}>✓ In Stock: {book.stock} copies available</Text>
+              </View>
+            )}
+          </View>
 
           <Text style={styles.descriptionTitle}>About this book</Text>
           <Text style={styles.description}>{book.description}</Text>
@@ -144,22 +153,25 @@ export default function BookDetailScreen() {
 
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
         {book.stock > 0 && (
-          <View style={styles.quantityContainer}>
-            <TouchableOpacity 
-              style={styles.qtyBtn} 
-              onPress={() => setQuantity(Math.max(1, quantity - 1))}
-              disabled={quantity <= 1}
-            >
-              <Minus size={20} color={quantity <= 1 ? Colors.textMuted : Colors.text} />
-            </TouchableOpacity>
-            <Text style={styles.qtyText}>{quantity}</Text>
-            <TouchableOpacity 
-              style={styles.qtyBtn}
-              onPress={() => setQuantity(Math.min(book.stock, quantity + 1))}
-              disabled={quantity >= book.stock}
-            >
-              <Plus size={20} color={quantity >= book.stock ? Colors.textMuted : Colors.text} />
-            </TouchableOpacity>
+          <View style={styles.qtyWrapper}>
+            <View style={styles.quantityContainer}>
+              <TouchableOpacity 
+                style={styles.qtyBtn} 
+                onPress={() => setQuantity(Math.max(1, quantity - 1))}
+                disabled={quantity <= 1}
+              >
+                <Minus size={20} color={quantity <= 1 ? Colors.textMuted : Colors.text} />
+              </TouchableOpacity>
+              <Text style={styles.qtyText}>{quantity}</Text>
+              <TouchableOpacity 
+                style={styles.qtyBtn}
+                onPress={() => setQuantity(Math.min(book.stock, quantity + 1))}
+                disabled={quantity >= book.stock}
+              >
+                <Plus size={20} color={quantity >= book.stock ? Colors.textMuted : Colors.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.maxStockLabel}>Max: {book.stock}</Text>
           </View>
         )}
         <Animated.View style={[styles.addToCartWrapper, { transform: [{ scale: buttonScale }] }]}>
@@ -350,6 +362,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
+  },
+  qtyWrapper: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  maxStockLabel: {
+    fontSize: 10,
+    color: Colors.textMuted,
+    fontWeight: '600' as const,
   },
   quantityContainer: {
     flexDirection: 'row',

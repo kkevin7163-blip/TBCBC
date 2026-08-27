@@ -149,7 +149,7 @@ export default function UserManagementScreen() {
       <h1>User Management Report</h1>
       <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
       <pre>${summary}</pre>
-      <div class="footer">TBC Bookclub &mdash; Admin Report</div>
+      <div class="footer">Text Book Centre &mdash; Admin Report</div>
       </body></html>
     `;
     try {

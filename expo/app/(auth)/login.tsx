@@ -18,6 +18,7 @@ import { useAuth } from '@/contexts/AuthContext';
 
 const demoAccounts = [
   { email: 'reader@tbc.com', password: 'password123', label: 'Customer (Member)' },
+  { email: 'librarian@tbc.com', password: 'password123', label: 'Librarian (Clara)' },
   { email: 'admin@tbc.com', password: 'admin123', label: 'Administrator' },
   { email: 'manager@tbc.com', password: 'password123', label: 'Manager' },
   { email: 'finance@tbc.com', password: 'password123', label: 'Finance Manager' },
@@ -125,7 +126,7 @@ export default function LoginScreen() {
               <BookOpen size={36} color={Colors.textLight} />
             </View>
           </View>
-          <Text style={styles.appName}>TBC Bookclub</Text>
+          <Text style={styles.appName}>Text Book Centre</Text>
           <Text style={styles.tagline}>Your literary journey starts here</Text>
         </View>
 

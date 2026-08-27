@@ -56,6 +56,9 @@ function BookCard({ book, size = 'medium' }: { book: Book; size?: 'medium' | 'sm
           <Text style={styles.bookRating}>{book.rating}</Text>
           <Text style={styles.bookPrice}>{formatKES(book.price)}</Text>
         </View>
+        <Text style={[styles.bookStockTag, book.stock <= book.minStock ? styles.bookStockLow : styles.bookStockIn]}>
+          {book.stock <= 0 ? 'Out of stock' : book.stock <= book.minStock ? `Only ${book.stock} left!` : `${book.stock} in stock`}
+        </Text>
       </TouchableOpacity>
     </Animated.View>
   );
@@ -128,19 +131,19 @@ export default function CustomerDashboard() {
           onPress={() => router.push('/(tabs)/shop')}
         />
         <ActionCard
+          title="Club Book Library"
+          subtitle="Borrow books approved by our Club Librarian"
+          icon={<BookOpen size={24} color="#0E7490" />}
+          color="#0E7490"
+          onPress={() => router.push('/club-books' as any)}
+        />
+        <ActionCard
           title="My Orders"
-          subtitle="View your purchase history and track deliveries"
+          subtitle="View purchase history and track deliveries"
           icon={<ClipboardList size={24} color="#D4A843" />}
           color="#D4A843"
           onPress={() => router.push('/orders')}
           badge={purchasedBookIds.length > 0 ? `${purchasedBookIds.length}` : undefined}
-        />
-        <ActionCard
-          title="Club Book Library"
-          subtitle="Borrow books from the club library for free"
-          icon={<BookOpen size={24} color="#2980B9" />}
-          color="#2980B9"
-          onPress={() => router.push('/club-books' as any)}
         />
       </DashboardSection>
 
@@ -401,5 +404,16 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
     marginLeft: 'auto',
     flexShrink: 0,
+  },
+  bookStockTag: {
+    fontSize: 10,
+    fontWeight: '700' as const,
+    marginTop: 4,
+  },
+  bookStockIn: {
+    color: '#2D6A4F',
+  },
+  bookStockLow: {
+    color: '#E67E22',
   },
 });

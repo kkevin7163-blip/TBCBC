@@ -105,7 +105,7 @@ export default function FinanceScreen() {
       <h1>Financial Report</h1>
       <div class="meta">Generated: ${new Date().toLocaleString('en-KE')}</div>
       <pre>${reportContent}</pre>
-      <div class="footer">TBC Bookclub &mdash; Finance Report</div>
+      <div class="footer">Text Book Centre &mdash; Finance Report</div>
       </body></html>
     `;
     try {
